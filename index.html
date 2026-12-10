@@ -424,6 +424,13 @@
         <div id="dirPreview" style="display:none;margin-top:16px;border-top:1px solid var(--line);padding-top:16px"></div>
         <div class="smsg" id="dirMsg"></div>
       </div>
+      <div class="panel wide" id="tidyPanel">
+        <h3>Tidy up family cards</h3>
+        <p>Merges empty family cards left over from older imports (like “Angilau, Nephi &amp; Chrissy” next to “Angilau Family”) into the matching family. Helpers, next steps, sealing and history on the empty card are carried over first. Empty cards with nothing saved on them are removed.</p>
+        <div class="row"><button class="btn gold" id="tidyBtn">Check family cards</button></div>
+        <div id="tidyPreview" style="margin-top:12px"></div>
+        <div class="smsg" id="tidyMsg"></div>
+      </div>
       <div class="panel wide" id="movedPanel" style="display:none">
         <h3>Moved out</h3>
         <p>People marked as moved out are hidden from every list but kept, with their history. Restore anyone who comes back, or who was marked by mistake.</p>
@@ -1833,14 +1840,26 @@ async function applyDirectory(){
   const st=new Date(), iid="dir_"+st.getTime(), label="Ward directory — "+st.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
   const writes=[], famRecs={};
   units().list.forEach(function(u){ if(u.kind==="family"&&u.rec) famRecs[lower(u.name)]=u.rec; });
+  const spare={}; // empty leftover family cards, by last name (only when there is exactly one)
+  units().list.forEach(function(u){ if(u.kind==="family"&&u.rec&&u.members.length===0){ const k=famSurnameKey(u.name); if(k) spare[k]=(spare[k]===undefined)?u.rec:null; } });
+  const usedSpare=new Set();
   let nNew=0,nUpd=0,nFam=0;
   plan.groups.forEach(function(pg){
     const fam=pg.famName;
     if(fam && !famRecs[lower(fam)]){
       // carry a former single's helper/next step to the new family card
       const carry={}; pg.members.forEach(function(mm){ const p=mm.match; if(p && !(p.household||"").trim()){ ["helper","nextStep","followUp","lastContact"].forEach(function(k){ if(p[k] && !carry[k]) carry[k]=p[k]; }); } });
-      const rec=Object.assign({id:newId("h"),name:fam,recordType:"Household",v2:true,updated:today,importId:iid,importLabel:label},carry);
-      famRecs[lower(fam)]=rec; writes.push(rec); nFam++;
+      const sp=spare[famSurnameKey(fam)];
+      const famsSame=plan.groups.filter(function(g2){ return g2.famName && famSurnameKey(g2.famName)===famSurnameKey(fam); }).length;
+      if(sp && !usedSpare.has(sp.id) && famsSame===1){
+        // reuse the empty card left from an older import (keeps anything the committee saved on it)
+        usedSpare.add(sp.id); const rec=Object.assign({id:sp.id,name:fam,updated:today},carry);
+        Object.keys(carry).forEach(function(k){ if(sp[k]) delete rec[k]; });
+        famRecs[lower(fam)]=Object.assign({},sp,rec); writes.push(rec);
+      } else {
+        const rec=Object.assign({id:newId("h"),name:fam,recordType:"Household",v2:true,updated:today,importId:iid,importLabel:label},carry);
+        famRecs[lower(fam)]=rec; writes.push(rec); nFam++;
+      }
     }
     pg.members.forEach(function(mm){
       if(mm.status==="new"){
@@ -1878,6 +1897,63 @@ $("csvTemplate").addEventListener("click", function(){
     '"Tupou, Mary","",29,"801-555-0101",""\n';
   downloadBlob(new Blob([t],{type:"text/csv"}),"ward-directory-template.csv");
 });
+
+/* ----- Tidy up family cards ----- */
+function famSurnameKey(name){
+  let s=String(name||"");
+  s=s.indexOf(",")>0?s.slice(0,s.indexOf(",")):s.replace(/\(.*?\)/g,"").replace(/\b(family|household|ohana|fāmili|famili)\b/ig,"");
+  return s.normalize("NFD").toLowerCase().replace(/[^a-z]/g,"");
+}
+const FAM_FIELDS=["helper","nextStep","followUp","lastContact","sealStatus","sealDate","sealTemple","phone","address","notes"];
+function famHasData(r){ return !!r && (FAM_FIELDS.some(function(k){ return r[k]; }) || (Array.isArray(r.log)&&r.log.length>0)); }
+function planTidy(){
+  const fams=units().list.filter(function(u){return u.kind==="family";});
+  const empties=fams.filter(function(u){ return u.rec && u.members.length===0; });
+  const out={merge:[],remove:[],keep:[]};
+  empties.forEach(function(e){
+    const k=famSurnameKey(e.name);
+    const cands=k?fams.filter(function(u){ return u!==e && u.members.length>0 && famSurnameKey(u.name)===k; }):[];
+    if(cands.length===1) out.merge.push({from:e,to:cands[0]});
+    else if(!famHasData(e.rec)) out.remove.push({from:e,note:cands.length>1?"more than one "+e.name.split(",")[0]+" family — nothing saved on it":"no one in it"});
+    else out.keep.push({from:e,note:cands.length>1?"more than one matching family — open it and move the details by hand":"no matching family"});
+  });
+  return out;
+}
+let tidyPlan=null;
+$("tidyBtn").addEventListener("click", function(){
+  tidyPlan=planTidy(); const t=tidyPlan, box=$("tidyPreview"); $("tidyMsg").textContent="";
+  if(!t.merge.length && !t.remove.length && !t.keep.length){ box.innerHTML='<div class="hint">All family cards look good. No empty duplicates.</div>'; return; }
+  let h='';
+  if(t.merge.length) h+='<div class="hint" style="font-weight:700;color:var(--ink);margin:6px 0">Merge ('+t.merge.length+')</div>'+t.merge.map(function(m){ return '<div class="dfam">'+esc(m.from.name)+' <span class="hint">(empty)</span> → <b>'+esc(m.to.name)+'</b> <span class="hint">· '+pl(m.to.members.length,"member")+(famHasData(m.from.rec)?" · details carried over":"")+'</span></div>'; }).join("");
+  if(t.remove.length) h+='<div class="hint" style="font-weight:700;color:var(--ink);margin:10px 0 6px">Remove empty cards ('+t.remove.length+')</div><div class="dfam">'+t.remove.map(function(m){ return esc(m.from.name); }).join(" · ")+'</div>';
+  if(t.keep.length) h+='<div class="hint" style="font-weight:700;color:var(--ink);margin:10px 0 6px">Left alone ('+t.keep.length+')</div>'+t.keep.map(function(m){ return '<div class="dfam">'+esc(m.from.name)+' <span class="hint">· '+esc(m.note)+'</span></div>'; }).join("");
+  if(t.merge.length||t.remove.length) h+='<div class="row" style="margin-top:12px"><button class="btn primary" id="tidyApply">Merge &amp; remove</button><button class="btn ghost" id="tidyCancel">Cancel</button></div>';
+  box.innerHTML=h;
+  const ta=$("tidyApply"); if(ta) ta.addEventListener("click", applyTidy);
+  const tc=$("tidyCancel"); if(tc) tc.addEventListener("click", function(){ tidyPlan=null; box.innerHTML=""; });
+});
+async function applyTidy(){
+  const t=tidyPlan; if(!t) return; const m=$("tidyMsg"), today=todayStr();
+  const b=writeBatch(db), ledgerMoves=[];
+  t.merge.forEach(function(x){
+    const from=x.from.rec, to=x.to;
+    if(!to.rec){
+      // the matching family has no card of its own yet: the empty card becomes its card
+      b.set(doc(db,COL,from.id),{name:to.name,updated:today},{merge:true});
+    } else {
+      const patch={updated:today};
+      FAM_FIELDS.forEach(function(k){ if(from[k] && !to.rec[k]) patch[k]=from[k]; });
+      if(Array.isArray(from.log)&&from.log.length) patch.log=arrayUnion.apply(null,from.log);
+      b.set(doc(db,COL,to.rec.id),patch,{merge:true});
+      b.delete(doc(db,COL,from.id));
+      ledger.forEach(function(e){ if(e.memberId===from.id) ledgerMoves.push({id:e.id,memberId:to.rec.id,name:to.name}); });
+    }
+  });
+  t.remove.forEach(function(x){ b.delete(doc(db,COL,x.from.rec.id)); });
+  ledgerMoves.forEach(function(l){ b.set(doc(db,LEDGER,l.id),{memberId:l.memberId,name:l.name},{merge:true}); });
+  try{ await b.commit(); m.className="smsg ok"; m.textContent="Merged "+t.merge.length+" and removed "+t.remove.length+" empty family cards."; $("tidyPreview").innerHTML=""; tidyPlan=null; }
+  catch(err){ m.className="smsg err"; m.textContent="Could not finish: "+(err.code||err.message); }
+}
 
 /* Moved out list (Settings) */
 function renderMoved(){
