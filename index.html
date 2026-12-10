@@ -650,6 +650,16 @@ function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("sho
 function isHouse(p){ return p.recordType==="Household"; }
 function isIndiv(p){ return !isHouse(p); }
 function lower(s){ return String(s||"").trim().toLowerCase(); }
+function ageOf(p){ const y=parseInt(p.birthYear,10); return isNaN(y)?null:(new Date().getFullYear()-y); }
+const MARITAL=[["","Not set"],["YSA","Single adult (YSA, 18–30)"],["Divorced","Divorced"],["Widowed","Widowed"],["Married","Married (spouse not in the ward or not a member)"],["Single","Single (31+, never married)"]];
+/* Who counts as a "single" for the Singles list: YSA and divorced only. Age 18–30 living alone counts as YSA unless a status says otherwise. */
+function singleType(p){
+  const s=p.maritalStatus||"";
+  if(s==="YSA"||s==="Divorced") return s;
+  if(s) return "";
+  const a=ageOf(p); if(a!==null && a>=18 && a<=30) return "YSA";
+  return "";
+}
 
 /* =====================================================================
    NORMALIZE — reads new fields, and maps older records into the new model
@@ -717,6 +727,8 @@ function units(){
     const r=u.rec||{};
     u.helper=r.helper||""; u.nextStep=r.nextStep||""; u.followUp=r.followUp||""; u.lastContact=r.lastContact||"";
     u.log=Array.isArray(r.log)?r.log:[];
+    u.movedIn=r.movedIn||"";
+    u.stype=u.kind==="single"?singleType(u.rec):"";
     u.seal=u.kind==="family"?sealOf(r):"";
     // "active" = someone is on a temple path, the family is preparing to be sealed, or a next step has been set
     u.active = u.members.some(function(p){ return norm(p).onTemplePath; }) || u.seal==="prep" || u.seal==="date" || !!u.nextStep;
@@ -895,6 +907,7 @@ document.addEventListener("click", function(e){
 function handleAct(a){
   const act=a.dataset.act, key=a.dataset.key;
   if(act==="contact") openContact(key);
+  else if(act==="addmember"){ const u=units().byKey[key]; if(u) openPerson(null,u.name); }
   else if(act==="share") openSharePicker(a.dataset.res, key||null);
 }
 
@@ -913,10 +926,12 @@ function unitCard(u){
     return '<div class="prow" data-person="'+esc(p.id)+'"><span class="pn">'+esc(p.name||"—")+(v.type!=="Adult"?' <small style="color:var(--muted);font-weight:400">'+esc(v.type)+'</small>':'')+'</span>'+pathPill(v)+mini4(v)+'</div>'; }).join("");
   const due=u.followUp?'<span class="pill '+(daysUntil(u.followUp)<0?"p-danger":"p-sky")+'">'+esc(fmtDate(u.followUp,true))+'</span>':'';
   return '<div class="card ucard" data-unit="'+esc(u.key)+'"><div class="uhead"><div><div class="uname">'+esc(u.name||"—")+'</div>'+
-    '<div class="umeta">'+(u.kind==="family"?pl(u.members.length,"member"):"Single")+(u.helper?' · helper: <b>'+esc(u.helper)+'</b>':' · <span style="color:var(--warn)">no helper yet</span>')+'</div></div>'+sealPill(u)+'</div>'+
+    '<div class="umeta">'+(u.kind==="family"?pl(u.members.length,"member"):u.stype?"Single · "+(u.stype==="YSA"?"YSA":"Divorced"):"Lives alone"+(u.rec.maritalStatus?" · "+esc(u.rec.maritalStatus.toLowerCase()):""))+
+      (u.movedIn&&daysUntil(u.movedIn)>=-90?' · <span style="color:var(--ok)">moved in '+esc(fmtDate(u.movedIn,true))+'</span>':'')+(u.helper?' · helper: <b>'+esc(u.helper)+'</b>':' · <span style="color:var(--warn)">no helper yet</span>')+'</div></div>'+sealPill(u)+'</div>'+
     (u.kind==="family"?'<div class="people">'+(people||'<div class="hint">No members linked yet.</div>')+'</div>':
       '<div class="people">'+people.replace('data-person','data-x')+'</div>')+
     '<div class="ufoot"><span class="next">'+(u.nextStep?'<b>Next:</b> '+esc(u.nextStep):'<b>Next:</b> <i style="color:var(--muted)">not set</i>')+'</span>'+due+
+    (u.kind==="family"?'<button class="btn ghost sm" data-act="addmember" data-key="'+esc(u.key)+'">+ Member</button>':'')+
     '<button class="btn ghost sm" data-act="contact" data-key="'+esc(u.key)+'">Log contact</button></div></div>';
 }
 
@@ -945,7 +960,8 @@ function renderWeek(){
     kpi(ret,"Returning to the temple","sky","people:return")+
     kpi(seal,"Families preparing to be sealed","","people:seal")+
     kpi(nofs,"Not on FamilySearch yet","danger","people:nofs")+
-    kpi(full,"4-generation charts complete","ok","fh");
+    kpi(full,"4-generation charts complete","ok","fh")+
+    kpi(U.filter(function(u){ const d=daysUntil(u.movedIn); return d!==null&&d>=-90; }).length,"Moved in, last 90 days — welcome them","sky","people:movedin");
 
   const fu=U.filter(function(u){ const d=daysUntil(u.followUp); return d!==null&&d<=7; }).sort(function(a,b){ return a.followUp.localeCompare(b.followUp); });
   $("fuCount").textContent=fu.length?"· "+fu.length:"";
@@ -974,8 +990,9 @@ $("addFromWeek").addEventListener("click", openAddChooser);
 let peopleFilter="all";
 const PEOPLE_FILTERS=[
   ["all","All",function(){return true;}],
-  ["families","Families",function(u){return u.kind==="family";}],
-  ["singles","Singles",function(u){return u.kind==="single";}],
+  ["families","Families & households",function(u){return u.kind==="family"||!u.stype;}],
+  ["singles","Singles (YSA & divorced)",function(u){return u.kind==="single"&&!!u.stype;}],
+  ["movedin","Moved in (90 days)",function(u){ const d=daysUntil(u.movedIn); return d!==null&&d>=-90; }],
   ["due","Follow-up due",function(u){ const d=daysUntil(u.followUp); return d!==null&&d<=7; }],
   ["nohelper","No helper",function(u){return u.active&&!u.helper;}],
   ["first","First time",function(u){return u.members.some(function(p){return norm(p).path==="first";});}],
@@ -1217,6 +1234,9 @@ function openPerson(id,prefillHousehold){
     fld("Family (leave blank if single)",inText("household",v.household||prefillHousehold,"e.g. Fifita Family","familyOptions"))+
     fld("Age group",inSel("personType",PERSON_TYPES,v.type))+
     fld("Temple &amp; FH calling",inSel("consultant",ROLES,v.role))+
+    fld("Status",inSel("maritalStatus",MARITAL,(p&&p.maritalStatus)||""))+
+    fld("Birth year",inNum("birthYear",(p&&p.birthYear)||""))+
+    fld("Moved into the ward",inDate("movedIn",(p&&p.movedIn)||(!p?"":"")))+
   '</div>'+(u&&u.kind==="family"?'<div style="margin-top:10px"><button type="button" class="btn ghost sm" data-open-unit="'+esc(u.key)+'">Open the '+esc(u.name)+' card →</button></div>':'')+'</div>';
 
   // temple journey
@@ -1347,9 +1367,15 @@ function openUnit(key){
   editing={kind:"family",id:r.id||null,orig:Object.assign({},r),unitKey:key,origName:u.name};
   $("modalTitle").textContent=u.name; $("deleteBtn").style.visibility=r.id?"visible":"hidden";
   let h='<div class="msec"><div class="grid2">'+fld("Family name",inText("name",u.name))+fld("Phone",inText("phone",r.phone))+fld("Address",inText("address",r.address),true)+'</div></div>';
-  h+='<div class="msec"><h4>Members</h4><div class="memlist">'+(u.members.map(function(p){ const v=norm(p);
-    return '<div class="memrow" data-person="'+esc(p.id)+'"><span class="pn">'+esc(p.name)+(v.type!=="Adult"?' <small style="color:var(--muted);font-weight:400">'+esc(v.type)+'</small>':'')+'</span>'+pathPill(v)+mini4(v)+'</div>'; }).join("")||'<div class="hint">No members yet.</div>')+
-    '</div><button type="button" class="btn ghost sm" style="margin-top:9px" data-add-member="1">+ Add a member to this family</button></div>';
+  const others=units().list.filter(function(x){ return x.kind==="family" && x.key!==key; });
+  h+='<div class="msec"><h4>Members</h4><div class="hint">Tap a name to edit. Tick people to move them to another family, a new family of their own, or make them single.</div><div class="memlist">'+(u.members.map(function(p){ const v=norm(p);
+    return '<div class="memrow"><input type="checkbox" class="mvSel" data-id="'+esc(p.id)+'" style="width:18px;height:18px;accent-color:var(--gold)"><span class="pn" data-person="'+esc(p.id)+'">'+esc(p.name)+(v.type!=="Adult"?' <small style="color:var(--muted);font-weight:400">'+esc(v.type)+'</small>':'')+' <small style="color:var(--sky);font-weight:500">edit</small></span>'+pathPill(v)+mini4(v)+'</div>'; }).join("")||'<div class="hint">No members yet.</div>')+'</div>'+
+    (u.members.length?'<div class="row" style="margin-top:10px;gap:8px"><select id="mvTarget" style="flex:1;min-width:200px"><option value="__new">➕ A new family of their own…</option><option value="__single">Make them single</option>'+
+      others.map(function(x){ return '<option value="'+esc(x.name)+'">Move to '+esc(x.name)+'</option>'; }).join("")+'</select><input type="text" id="mvNewName" placeholder="New family name" style="flex:1;min-width:180px"><button type="button" class="btn gold sm" id="mvGo">Move ticked</button></div>':'')+
+    '<div class="row" style="margin-top:10px;gap:8px"><button type="button" class="btn ghost sm" data-add-member="1">+ Add a new person</button>'+
+    '<input type="text" id="addExisting" list="peopleOptions" placeholder="…or add someone already in the tracker" style="flex:1;min-width:200px"><button type="button" class="btn ghost sm" id="addExistingGo">Add</button></div>'+
+    '<datalist id="peopleOptions">'+data.filter(function(p){ return isIndiv(p) && lower(p.household)!==lower(u.name); }).map(function(p){ return '<option value="'+esc(p.name)+'">'+esc(p.household||"single")+'</option>'; }).join("")+'</datalist></div>';
+  h+='<div class="msec"><div class="grid2">'+fld("Moved into the ward",inDate("movedIn",r.movedIn))+'</div></div>';
   h+='<div class="msec"><h4>Sealing</h4><div class="hint">For the family as a whole.</div><div class="grid2">'+
     fld("Status",inSel("sealStatus",Object.keys(SEAL_OPTS).map(function(k){return [k,SEAL_OPTS[k]];}),r.sealStatus||""))+
     fld("Sealing date",inDate("sealDate",r.sealDate))+fld("Temple",inText("sealTemple",r.sealTemple,"e.g. Jordan River Utah"))+'</div></div>';
@@ -1358,8 +1384,53 @@ function openUnit(key){
   modalBody.innerHTML=h; overlay.classList.add("show"); modalBody.scrollTop=0;
 }
 modalBody.addEventListener("click", function(e){
-  if(e.target.closest("[data-add-member]") && editing && editing.kind==="family"){ const fam=(modalBody.querySelector('[data-k="name"]')||{}).value||""; closeModal(); openPerson(null,fam); }
+  if(!editing || editing.kind!=="family") return;
+  if(e.target.closest("[data-add-member]")){ const u=units().byKey[editing.unitKey]; closeModal(); openPerson(null,u?u.name:""); return; }
+  if(e.target.id==="mvGo") moveTicked();
+  if(e.target.id==="addExistingGo") addExistingToFamily();
 });
+modalBody.addEventListener("change", function(e){
+  if(e.target.id==="mvTarget"||e.target.classList.contains("mvSel")) suggestNewFamName();
+});
+function suggestNewFamName(){
+  const t=$("mvTarget"), n=$("mvNewName"); if(!t||!n) return;
+  n.style.display=t.value==="__new"?"":"none";
+  if(t.value!=="__new" || n.dataset.touched) return;
+  const ids=Array.from(modalBody.querySelectorAll(".mvSel:checked")).map(function(c){return c.dataset.id;});
+  const ps=data.filter(function(p){ return ids.indexOf(p.id)>=0; });
+  const head=ps.filter(function(p){ return norm(p).type==="Adult"; })[0]||ps[0];
+  if(head){ const parts=(head.name||"").split(" "); const last=parts[parts.length-1], first=parts[0];
+    let nm=last+" Family"; if(units().byKey[lower(nm)]) nm=last+" Family ("+first+")"; n.value=nm; }
+}
+modalBody.addEventListener("input", function(e){ if(e.target.id==="mvNewName") e.target.dataset.touched="1"; });
+function moveTicked(){
+  const ids=Array.from(modalBody.querySelectorAll(".mvSel:checked")).map(function(c){return c.dataset.id;});
+  if(!ids.length){ toast("Tick the people to move first."); return; }
+  const tv=$("mvTarget").value, key=editing.unitKey, today=todayStr();
+  let target="", newRec=null;
+  if(tv==="__single") target="";
+  else if(tv==="__new"){
+    target=($("mvNewName").value||"").trim(); if(!target){ toast("Type a name for the new family."); return; }
+    const ex=units().byKey[lower(target)];
+    if(ex){ if(!confirm(target+" already exists. Move them into that family?")) return; target=ex.name; }
+    else newRec={id:newId("h"),name:target,recordType:"Household",v2:true,updated:today};
+  } else target=tv;
+  const names=data.filter(function(p){return ids.indexOf(p.id)>=0;}).map(function(p){return p.name;});
+  if(!confirm("Move "+names.join(", ")+" "+(target?"to "+target:"out as single")+"?")) return;
+  const b=writeBatch(db);
+  if(newRec) b.set(doc(db,COL,newRec.id),newRec,{merge:true});
+  ids.forEach(function(id){ b.set(doc(db,COL,id),{household:target,updated:today},{merge:true}); });
+  b.commit().then(function(){ closeModal(); toast("Moved "+pl(ids.length,"person")+(target?" to "+target:"")); setTimeout(function(){ const u=target?units().byKey[lower(target)]:null; if(u) openUnit(u.key); },450); })
+    .catch(function(err){ alert("Move failed: "+(err.code||err.message)); });
+}
+function addExistingToFamily(){
+  const nm=lower($("addExisting").value); if(!nm) return;
+  const p=data.find(function(x){ return isIndiv(x) && lower(x.name)===nm; });
+  if(!p){ toast("Pick a name from the list."); return; }
+  const u=units().byKey[editing.unitKey]; if(!u) return;
+  if(!confirm("Move "+p.name+" from "+(p.household||"single")+" into "+u.name+"?")) return;
+  writeMember({id:p.id,household:u.name,updated:todayStr()}).then(function(){ toast(p.name+" added to "+u.name); closeModal(); setTimeout(function(){ const u2=units().byKey[lower(u.name)]; if(u2) openUnit(u2.key); },450); });
+}
 function saveFamily(){
   const rec=collect(); const u=units().byKey[editing.unitKey];
   if(!rec.name){ toast("Please enter a family name."); return; }
@@ -1399,17 +1470,43 @@ small.addEventListener("click", function(e){ if(e.target===small) closeSmall(); 
 
 function openAddChooser(){
   openSmall("Add to the tracker",
-    '<div class="pathpick"><button class="pathbtn" id="addFam"><b>A family</b><small>Parents and children together, with a family card</small></button>'+
-    '<button class="pathbtn" id="addSingle"><b>A single member</b><small>An adult living on their own; tracked on their own card</small></button>'+
+    '<div class="pathpick"><button class="pathbtn" id="addFam"><b>A family</b><small>A family that moved in, or a new household. Add everyone at once</small></button>'+
+    '<button class="pathbtn" id="addSingle"><b>A single member</b><small>YSA, divorced, or anyone living on their own</small></button>'+
     '<button class="pathbtn" id="addToFam"><b>A member of a family</b><small>Add someone to a family already in the tracker</small></button></div>');
-  $("addFam").onclick=function(){ closeSmall(); const name=prompt("Family name (e.g. Fifita Family)"); if(!name||!name.trim()) return;
-    const exists=units().byKey[lower(name)]; if(exists){ openUnit(exists.key); return; }
-    const id=newId("h"); writeMember({id:id,name:name.trim(),recordType:"Household",v2:true,updated:todayStr()}).then(function(){ toast("Family added — now add its members"); setTimeout(function(){ const u=units().byKey[lower(name)]; if(u) openUnit(u.key); },350); }); };
+  $("addFam").onclick=function(){ closeSmall(); openNewFamily(); };
   $("addSingle").onclick=function(){ closeSmall(); openPerson(null,""); };
   $("addToFam").onclick=function(){ closeSmall(); const fams=units().list.filter(function(u){return u.kind==="family";});
     openSmall("Add a member to…",'<div class="fld"><label>Family</label><select id="pickFam">'+fams.map(function(u){return '<option value="'+esc(u.name)+'">'+esc(u.name)+'</option>';}).join("")+'</select></div>',
       '<span></span><button class="btn primary" id="pickFamGo">Continue</button>');
     $("pickFamGo").onclick=function(){ const f=$("pickFam").value; closeSmall(); openPerson(null,f); }; };
+}
+function nfRow(){ return '<div class="row nfrow" style="gap:8px;margin-bottom:7px"><input type="text" class="nfName" placeholder="Full name" style="flex:2;min-width:150px">'+
+  '<select class="nfType" style="flex:1;min-width:100px"><option>Adult</option><option>Youth</option><option>Child</option></select>'+
+  '<input type="number" class="nfYear" placeholder="Birth year" min="1900" max="2100" style="width:110px"><button type="button" class="btn ghost sm nfDel">✕</button></div>'; }
+function openNewFamily(){
+  openSmall("Add a family",
+    '<div class="grid2">'+fld("Family name",'<input type="text" id="nfFam" placeholder="e.g. Fa Family (Daniel)">')+fld("Moved into the ward",'<input type="date" id="nfMoved" value="'+todayStr()+'">')+
+    fld("Phone",'<input type="text" id="nfPhone">')+fld("Address",'<input type="text" id="nfAddr">')+'</div>'+
+    '<div class="fld" style="margin-top:12px"><label>Who is in the family</label></div><div id="nfRows">'+nfRow()+nfRow()+nfRow()+'</div>'+
+    '<button type="button" class="btn ghost sm" id="nfMore">+ Another person</button>'+
+    '<div class="hint" style="margin-top:8px">Leave “Moved into the ward” blank for a family that isn\'t new (for example, one that split from another household). To move people already in the tracker, open their current family card and use “Move ticked”.</div>',
+    '<span></span><div class="row"><button class="btn ghost" id="nfCancel">Cancel</button><button class="btn gold" id="nfSave">Add family</button></div>');
+  $("nfMore").onclick=function(){ $("nfRows").insertAdjacentHTML("beforeend",nfRow()); };
+  $("nfRows").onclick=function(e){ const d=e.target.closest(".nfDel"); if(d) d.closest(".nfrow").remove(); };
+  $("nfCancel").onclick=closeSmall;
+  $("nfSave").onclick=function(){
+    const fam=$("nfFam").value.trim(); if(!fam){ toast("Give the family a name."); return; }
+    if(units().byKey[lower(fam)]){ toast(fam+" is already in the tracker."); return; }
+    const today=todayStr(), moved=$("nfMoved").value;
+    const people=Array.from(document.querySelectorAll("#nfRows .nfrow")).map(function(r){ return {name:r.querySelector(".nfName").value.trim(),type:r.querySelector(".nfType").value,year:r.querySelector(".nfYear").value.trim()}; }).filter(function(x){return x.name;});
+    if(!people.length){ toast("Add at least one person."); return; }
+    const recs=[{id:newId("h"),name:fam,recordType:"Household",v2:true,updated:today,phone:$("nfPhone").value.trim(),address:$("nfAddr").value.trim(),movedIn:moved}];
+    people.forEach(function(x){ const r={id:newId("m"),name:x.name,recordType:"Individual",household:fam,personType:x.type,v2:true,templePath:"",lessons:[],chart:"000000000000000",updated:today};
+      if(/^\d{4}$/.test(x.year)) r.birthYear=x.year; recs.push(r); });
+    $("nfSave").disabled=true;
+    batchWrite(COL,recs).then(function(){ closeSmall(); toast(fam+" added with "+pl(people.length,"person")); setTimeout(function(){ const u=units().byKey[lower(fam)]; if(u) openUnit(u.key); },450); })
+      .catch(function(e){ toast("Could not save: "+(e.code||e.message)); $("nfSave").disabled=false; });
+  };
 }
 function openContact(key){
   const u=units().byKey[key]; if(!u) return;
@@ -1780,6 +1877,7 @@ function planDirectory(dir){
       if((p.household||"").trim()!==target) ch.household=target;
       if(m.dp.age!==null && m.dp.type && norm(p).type!==m.dp.type) ch.personType=m.dp.type;
       if(m.dp.phone && m.dp.phone!==(p.phone||"")) ch.phone=m.dp.phone;
+      if(m.dp.age!==null && m.dp.age!==undefined){ const by=String(new Date().getFullYear()-m.dp.age); if(String(p.birthYear||"")!==by && !p.birthYear) ch.birthYear=by; }
       if(p.movedOut) ch.movedOut="";
       m.changes=ch;
       if(ch.household!==undefined){ m.status="moved"; plan.movedFam++; } else if(Object.keys(ch).length){ m.status="upd"; plan.updated++; } else { m.status="same"; plan.same++; }
@@ -1865,6 +1963,7 @@ async function applyDirectory(){
       if(mm.status==="new"){
         const dp=mm.dp, r=dp.row||[], map=dirPlan.dir.map;
         const rec={id:newId("m"),name:dp.n.display,recordType:"Individual",household:fam,personType:dp.type,v2:true,templePath:"",lessons:[],chart:"000000000000000",updated:today,importId:iid,importLabel:label};
+        if(dp.age!==null && dp.age!==undefined) rec.birthYear=String(new Date().getFullYear()-dp.age);
         if(dp.phone) rec.phone=dp.phone;
         const unknown=[];
         ["prepStatus","endowmentStatus","submitting","indexing","consultant","notes"].forEach(function(k){
