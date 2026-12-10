@@ -170,6 +170,31 @@
   .resitem .rt a:hover{text-decoration:underline}
   .resitem .rt small{display:block;color:var(--muted);font-size:11.5px}
 
+  .coursebar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:linear-gradient(135deg,#fffaf0,#f5ecd6);border:1.5px solid var(--gold-line);border-radius:16px;padding:16px 18px;margin-bottom:16px;box-shadow:var(--shadow)}
+  .cb-icon{width:46px;height:46px;border-radius:50%;background:#fff;border:2px solid var(--gold);display:flex;align-items:center;justify-content:center;flex:none}
+  .cb-icon svg{width:24px;height:24px;fill:var(--gold)}
+  .cb-text{flex:1;min-width:180px}
+  .cb-text b{display:block;font-family:Georgia,serif;font-size:18px;color:var(--ink)}
+  .cb-text span{font-size:12.5px;color:var(--muted)}
+  .cb-acts{display:flex;gap:8px;flex-wrap:wrap}
+  .cb-acts a.btn{text-decoration:none}
+  .quicklinks{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-bottom:8px}
+  .ql{display:flex;flex-direction:column;gap:2px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:12px;text-decoration:none;box-shadow:var(--shadow)}
+  .ql:hover{border-color:var(--gold-line)}
+  .ql b{color:var(--ink);font-size:13.5px}
+  .ql span{color:var(--muted);font-size:11.5px}
+  .resitem a.btn{text-decoration:none}
+  .dsum{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:9px;margin:10px 0 14px}
+  .dsum div{background:#fbfaf6;border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+  .dsum b{display:block;font-family:Georgia,serif;font-size:21px;color:var(--ink)}
+  .dsum span{font-size:11.5px;color:var(--muted)}
+  .dfam{border:1px solid var(--line);border-radius:10px;padding:8px 11px;margin-bottom:6px;font-size:12.5px;background:#fff}
+  .dfam b{color:var(--ink)}
+  .dfam .tag{font-size:10.5px;font-weight:700;border-radius:20px;padding:1px 7px;margin-left:5px}
+  .tag.new{background:var(--ok-soft);color:var(--ok)}.tag.upd{background:var(--sky-soft);color:#2f6aa8}.tag.mv{background:var(--warn-soft);color:var(--warn)}
+  .dscroll{max-height:340px;overflow:auto;padding-right:4px}
+  details.dd{margin-top:10px}
+  details.dd summary{cursor:pointer;font-weight:600;color:var(--ink);font-size:13px;padding:6px 0}
   /* modal */
   .overlay{position:fixed;inset:0;background:rgba(44,66,96,.38);display:none;align-items:flex-start;justify-content:center;z-index:40;padding:22px 12px;overflow:auto}
   .overlay.show{display:flex}
@@ -327,6 +352,12 @@
 
     <section class="view" id="view-temple">
       <div class="vhead"><div><h2>Temple</h2><div class="sub">First time, returning, and families preparing to be sealed.</div></div></div>
+      <div class="coursebar">
+        <div class="cb-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="2.1" r="1.1"/><path d="M12 3.4l1.1 7.1h-2.2z"/><path d="M8 6.6l.85 3.9H7.15z"/><path d="M16 6.6l.85 3.9h-1.7z"/><path d="M5.6 10.5h12.8v2H5.6z"/><path d="M6.7 12.5h10.6V21H6.7z"/></svg></div>
+        <div class="cb-text"><b>Endowed from on High</b><span>The Church's temple preparation course · 7 lessons</span></div>
+        <div class="cb-acts"><a class="btn gold" href="https://www.churchofjesuschrist.org/study/manual/endowed-from-on-high?lang=eng" target="_blank" rel="noopener">Open the course ↗</a>
+          <button class="btn ghost no-print" data-act="share" data-res="efoh">Share</button></div>
+      </div>
       <div class="kpis" id="templeKpis"></div>
       <div class="sect">First time to the temple</div>
       <div class="pipe" id="pipeFirst"></div>
@@ -355,6 +386,9 @@
 
     <section class="view" id="view-res">
       <div class="vhead"><div><h2>Resources</h2><div class="sub">Official Church materials to share. “Share” copies the link and records who you shared it with.</div></div></div>
+      <div class="sect" style="margin-top:4px">Church websites for the committee</div>
+      <div class="quicklinks" id="quickLinks"></div>
+      <div class="sect">Resources to share</div>
       <div class="toolbar"><input type="text" id="resSearch" placeholder="Search resources…"></div>
       <div id="resList"></div>
     </section>
@@ -382,19 +416,18 @@
       <div class="privacy"><b>Who can see this:</b> only committee accounts listed in the Firestore security rules can open these records. Records sync live across the committee, and you're signed out after 30 minutes of inactivity, including when you close and reopen the app.</div>
       <div class="panel"><h3>Signed in</h3><p>Account: <b id="meEmail">—</b></p>
         <div class="row"><button class="btn ghost" id="resetPwBtn">Send password reset email</button></div><div class="smsg" id="pwMsg"></div></div>
-      <div class="panel wide">
-        <h3>Bulk import from a spreadsheet (CSV)</h3>
-        <p>A <b>Name</b> column is all you need. Add a <b>Household</b> column so families group together. Also recognized: Phone, Prep Status, Endowment Status, Submitting Names, Indexing, Role, Notes. LCR exports work too.</p>
-        <div class="row"><button class="btn gold" id="csvPick">Choose CSV file</button><button class="btn ghost" id="csvTemplate">Download template</button><input type="file" id="csvFile" accept=".csv,text/csv" style="display:none"></div>
-        <div id="csvOpts" style="display:none;margin-top:14px;border-top:1px solid var(--line);padding-top:14px">
-          <div class="fld" style="max-width:280px;margin-bottom:10px"><label>This list is a list of…</label>
-            <select id="csvType"><option value="Individual">Individuals (people)</option><option value="Household">Households (families)</option></select></div>
-          <label class="check" style="margin-bottom:6px"><input type="checkbox" id="csvFlip"> Names are “Last, First” — flip to “First Last”</label>
-          <label class="check"><input type="checkbox" id="csvSkip" checked> Skip names already in the tracker</label>
-          <div id="csvPreview" style="font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.6"></div>
-          <div class="row" style="margin-top:12px"><button class="btn primary" id="csvImport">Import</button><button class="btn ghost" id="csvCancel">Cancel</button></div>
-        </div>
-        <div class="smsg" id="csvMsg"></div>
+      <div class="panel wide" id="dirPanel">
+        <h3>Import or update from the ward directory</h3>
+        <p>Upload the ward's member list (CSV or Excel, like an LCR export). The tracker works out <b>families, single parents and singles</b> on its own, using the household or head-of-house column, or a shared address. It adds new people, updates the family and age group of people already here, and lists anyone who is no longer in the directory. Helpers, next steps, temple progress and charts are never overwritten. You'll see a preview before anything is saved.</p>
+        <div class="row"><button class="btn gold" id="dirPick">Choose directory file</button><button class="btn ghost" id="csvTemplate">Download a simple template</button>
+          <input type="file" id="dirFile" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" style="display:none"></div>
+        <div id="dirPreview" style="display:none;margin-top:16px;border-top:1px solid var(--line);padding-top:16px"></div>
+        <div class="smsg" id="dirMsg"></div>
+      </div>
+      <div class="panel wide" id="movedPanel" style="display:none">
+        <h3>Moved out</h3>
+        <p>People marked as moved out are hidden from every list but kept, with their history. Restore anyone who comes back, or who was marked by mistake.</p>
+        <div id="movedList"></div>
       </div>
       <div class="panel"><h3>Backup &amp; restore</h3><p>Download everything (families, members, milestones) as a file, or restore from one.</p>
         <div class="row"><button class="btn gold" id="exportBtn">Download backup</button><button class="btn ghost" id="importBtn">Restore from backup</button>
@@ -570,6 +603,18 @@ const RES_CATS = [
   ["fhstart","Family history: getting started"],["fh4","Family history: 4 generations & stories"],["fhnames","Family history: taking names to the temple"],
   ["lead","For the committee & leaders"]
 ];
+const QUICK_LINKS = [
+  {t:"Temple & Family History", d:"The Church's hub for temple and family history", u:"https://www.churchofjesuschrist.org/study/temple-and-family-history?lang=eng"},
+  {t:"Schedule a temple appointment", d:"Individual and group appointments", u:"https://www.churchofjesuschrist.org/temples/schedule/appointment"},
+  {t:"How to schedule a temple appointment", d:"Step-by-step help", u:"https://www.churchofjesuschrist.org/tools/scheduling-a-temple-appointment?lang=eng"},
+  {t:"Find a temple", d:"Temple list, schedules and details", u:"https://www.churchofjesuschrist.org/temples?lang=eng"},
+  {t:"FamilySearch", d:"Family Tree, Ordinances Ready, Memories", u:"https://www.familysearch.org"},
+  {t:"General Handbook, chapter 25", d:"Temple and family history work in the ward", u:CJC+"general-handbook/25-temple-and-family-history-work-in-the-ward-and-stake?lang=eng"},
+  {t:"2026 Leadership Instruction", d:"Temple and family history training", u:"https://www.churchofjesuschrist.org/study/broadcasts/temple-and-family-history-events/2026?lang=eng"},
+  {t:"Activity ideas", d:"37 in-home and at-church activities", u:CJC+"activity-ideas?lang=eng"},
+  {t:"Inspirational videos", d:"Temple and family history videos", u:"https://www.churchofjesuschrist.org/study/temple-and-family-history/inspirational-videos?lang=eng"},
+  {t:"RootsTech", d:"Classes and videos from RootsTech", u:"https://www.churchofjesuschrist.org/study/temple-and-family-history/rootstech?lang=eng"}
+];
 const RES_BY_ID = {}; RES.forEach(function(r){ RES_BY_ID[r.id]=r; });
 
 const MILESTONES = ["Started Temple Prep Course","Completed Temple Prep Course","Recommend Issued","Endowment","Returned to the Temple",
@@ -580,7 +625,7 @@ const LEGACY_MS = ["Enrolled in Temple Prep","Completed Temple Prep Class","Limi
 /* =====================================================================
    SMALL HELPERS
    ===================================================================== */
-let data=[], ledger=[];
+let data=[], ledger=[], allData=[], movedData=[];
 const $=function(id){ return document.getElementById(id); };
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
 function parseD(s){ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s||"").trim()); return m?new Date(+m[1],+m[2]-1,+m[3]):new Date(s); }
@@ -592,7 +637,7 @@ function qIdx(q){ const m=/^(\d{4}) Q([1-4])$/.exec(q||""); return m?(+m[1])*4+(
 function me(){ return (auth.currentUser&&auth.currentUser.email)||""; }
 function newId(p){ return p+Date.now()+Math.floor(Math.random()*10000); }
 function num(v){ const n=parseInt(v,10); return isNaN(n)?0:n; }
-function pl(n,w){ if(n===1) return n+" "+w; return n+" "+(/[^aeiou]y$/.test(w)?w.slice(0,-1)+"ies":w+"s"); }
+function pl(n,w){ if(n===1) return n+" "+w; if(/person$/.test(w)) return n+" "+w.replace(/person$/,"people"); return n+" "+(/[^aeiou]y$/.test(w)?w.slice(0,-1)+"ies":w+"s"); }
 function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toast._t); toast._t=setTimeout(function(){ t.classList.remove("show"); },2600); }
 function isHouse(p){ return p.recordType==="Household"; }
 function isIndiv(p){ return !isHouse(p); }
@@ -747,7 +792,7 @@ onAuthStateChanged(auth, function(user){
     $("meEmail").textContent=user.email||"(unknown)"; armIdle(); renderAll(); startSync();
   } else {
     clearIdle(); if(unsub){ unsub(); unsub=null; } if(unsubL){ unsubL(); unsubL=null; }
-    data=[]; ledger=[]; _units=null; closeAllModals();
+    data=[]; ledger=[]; allData=[]; movedData=[]; _units=null; dirPlan=null; closeAllModals();
     appEl.style.display="none"; gate.style.display="flex";
     $("gateLoading").style.display="none"; $("gateLogin").style.display="block";
     let idled=false; try{ idled=sessionStorage.getItem("tfh_idle")==="1"; sessionStorage.removeItem("tfh_idle"); }catch(e){}
@@ -784,8 +829,9 @@ $("signoutBtn").addEventListener("click", function(){ clearLast(); signOut(auth)
    ===================================================================== */
 function startSync(){
   if(!unsub) unsub=onSnapshot(collection(db,COL), function(snap){
-    data=[]; snap.forEach(function(d){ const o=d.data(); o.id=d.id; data.push(o); });
-    data.sort(function(a,b){ return (a.name||"").localeCompare(b.name||""); });
+    allData=[]; snap.forEach(function(d){ const o=d.data(); o.id=d.id; allData.push(o); });
+    allData.sort(function(a,b){ return (a.name||"").localeCompare(b.name||""); });
+    data=allData.filter(function(p){ return !p.movedOut; }); movedData=allData.filter(function(p){ return !!p.movedOut; });
     _units=null; syncError("members",null); renderAll();
   }, function(err){ syncError("members",err); });
   if(!unsubL) unsubL=onSnapshot(collection(db,LEDGER), function(snap){
@@ -1049,6 +1095,7 @@ function groupByUnit(vs){
    RESOURCES
    ===================================================================== */
 function renderRes(){
+  $("quickLinks").innerHTML=QUICK_LINKS.map(function(l){ return '<a class="ql" href="'+esc(l.u)+'" target="_blank" rel="noopener"><b>'+esc(l.t)+' ↗</b><span>'+esc(l.d)+'</span></a>'; }).join("");
   const q=lower($("resSearch").value);
   const counts={}; units().list.forEach(function(u){ u.log.forEach(function(e){ if(e.k==="share") counts[e.r]=(counts[e.r]||0)+1; }); });
   $("resList").innerHTML=RES_CATS.map(function(c){
@@ -1057,7 +1104,7 @@ function renderRes(){
     return '<div class="rescat"><div class="sect">'+esc(c[1])+'</div><div class="listcard">'+items.map(function(r){
       return '<div class="resitem"><div class="rt"><a href="'+esc(r.u)+'" target="_blank" rel="noopener">'+esc(r.t)+' ↗</a>'+
         '<small>'+(r.d?esc(r.d)+" · ":"")+(counts[r.id]?"shared "+pl(counts[r.id],"time"):"not shared yet")+'</small></div>'+
-        '<button class="btn ghost sm no-print" data-act="share" data-res="'+r.id+'">Share</button></div>';
+        '<a class="btn ghost sm" href="'+esc(r.u)+'" target="_blank" rel="noopener">Open ↗</a><button class="btn gold sm no-print" data-act="share" data-res="'+r.id+'">Share</button></div>';
     }).join("")+'</div></div>';
   }).join("")||'<div class="empty">No resources match.</div>';
 }
@@ -1503,8 +1550,8 @@ $("resetPwBtn").addEventListener("click", function(){
 function downloadBlob(blob,name){ const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); },4000); }
 function clean(o){ const c=Object.assign({},o); delete c.__n; return c; }
 $("exportBtn").addEventListener("click", function(){
-  downloadBlob(new Blob([JSON.stringify({exported:new Date().toISOString(),members:data.map(clean),ledger:ledger},null,2)],{type:"application/json"}),"temple-fh-backup-"+todayStr()+".json");
-  const m=$("ioMsg"); m.className="smsg ok"; m.textContent="Backup downloaded ("+data.length+" records, "+ledger.length+" milestones).";
+  downloadBlob(new Blob([JSON.stringify({exported:new Date().toISOString(),members:allData.map(clean),ledger:ledger},null,2)],{type:"application/json"}),"temple-fh-backup-"+todayStr()+".json");
+  const m=$("ioMsg"); m.className="smsg ok"; m.textContent="Backup downloaded ("+allData.length+" records, "+ledger.length+" milestones).";
 });
 $("importBtn").addEventListener("click", function(){ $("importFile").click(); });
 $("importFile").addEventListener("change", function(e){
@@ -1540,19 +1587,9 @@ $("delIndiv").addEventListener("click", function(){ confirmDelete(data.filter(is
 $("delHouse").addEventListener("click", function(){ confirmDelete(data.filter(isHouse).map(function(p){return p.id;}),"family cards"); });
 $("batchList").addEventListener("click", function(e){ const b=e.target.closest("[data-batch]"); if(b) confirmDelete(data.filter(function(p){return p.importId===b.dataset.batch;}).map(function(p){return p.id;}),"records from that list"); });
 
-/* ----- CSV import ----- */
-let csvRows=null, csvHeaders=null, csvMap={}, csvUnmatched=0;
-const HEADER_HINTS={
-  name:["name","full name","fullname","member","member name","individual","individual name","preferred name","name (preferred)"],
-  household:["household","household name","family","family name","house","home"],
-  phone:["phone","phone number","mobile","mobile phone","cell","cell phone","individual phone","household phone"],
-  prepStatus:["prep status","prep class","prep class status","temple prep","temple prep status","prep"],
-  endowmentStatus:["endowment status","endowment","endowed"],
-  submitting:["submitting","submitting names","submitting family names"],
-  indexing:["indexing"],
-  consultant:["role","temple role","temple & fh role","temple and fh role","consultant"],
-  notes:["notes","note","comments","comment"]
-};
+/* =====================================================================
+   WARD DIRECTORY IMPORT — CSV or Excel; works out families, single parents and singles
+   ===================================================================== */
 const CSV_OPTS={
   prepStatus:["Not Enrolled","Upcoming — Next Class","Currently Enrolled","Attending","Completed","Did Not Complete"],
   endowmentStatus:["Not Endowed","Recommend in Progress","Date Set","Endowed"],
@@ -1578,74 +1615,286 @@ function parseCSV(text){
     if(q){ if(ch==='"'){ if(text[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=ch; }
     else if(ch==='"') q=true; else if(ch===","){ row.push(cur); cur=""; } else if(ch==="\n"){ row.push(cur); rows.push(row); row=[]; cur=""; } else if(ch!=="\r") cur+=ch; }
   if(cur!==""||row.length){ row.push(cur); rows.push(row); }
-  return rows.filter(function(r){ return r.some(function(c){ return (c||"").trim()!==""; }); });
+  return rows.filter(function(r){ return r.some(function(c){ return String(c||"").trim()!==""; }); });
 }
-function normH(s){ return String(s||"").trim().toLowerCase().replace(/[._-]+/g," ").replace(/\s+/g," "); }
-function detectMap(headers){
-  const map={};
-  headers.forEach(function(h,i){ const n=normH(h); for(const k in HEADER_HINTS){ if(map[k]!==undefined) continue; if(HEADER_HINTS[k].indexOf(n)>=0){ map[k]=i; break; } } });
-  if(map.name===undefined) headers.forEach(function(h,i){ const n=normH(h); if(map.name===undefined && /\bname\b/.test(n) && !/household|family|group|spouse|parent|father|mother|head/.test(n)) map.name=i; });
+function normH(s){ return String(s||"").trim().toLowerCase().replace(/[._\-:#]+/g," ").replace(/\s+/g," ").trim(); }
+const DIR_HINTS={
+  name:["name","preferred name","full name","fullname","member","member name","individual","individual name","name (preferred)","preferred name (last, first)","name (last, first)"],
+  first:["first name","given name","given names","first","preferred first name"],
+  last:["last name","surname","last","preferred last name"],
+  household:["household","household name","household (family)","family","home","family household"],
+  head:["head of house","head of household","head of house name","head of household name","hoh","household head"],
+  spouse:["spouse","spouse name","spouse preferred name"],
+  address:["address","street","street address","address street 1","address street","address line 1","address 1","residential address","home address","physical address","address1","street 1"],
+  zip:["zip","zip code","postal code","postal","postcode"],
+  age:["age"],
+  birth:["birth date","birthdate","birthday","date of birth","dob","born"],
+  phone:["phone","phone number","mobile","mobile phone","cell","cell phone","individual phone","household phone","personal phone"],
+  prepStatus:["prep status","prep class","prep class status","temple prep","temple prep status"],
+  endowmentStatus:["endowment status","endowment","endowed"],
+  submitting:["submitting","submitting names","submitting family names"],
+  indexing:["indexing"],
+  consultant:["role","temple role","temple & fh role","temple and fh role","consultant"],
+  notes:["notes","note","comments","comment"]
+};
+function dirMap(headers){
+  const map={}, norms=headers.map(normH);
+  norms.forEach(function(n,i){ for(const k in DIR_HINTS){ if(map[k]!==undefined) continue; if(DIR_HINTS[k].indexOf(n)>=0){ map[k]=i; break; } } });
+  if(map.name===undefined && map.first===undefined) norms.forEach(function(n,i){ if(map.name===undefined && /\bname\b/.test(n) && !/household|family|group|spouse|parent|father|mother|head|first|last/.test(n)) map.name=i; });
+  if(map.address===undefined) norms.forEach(function(n,i){ if(map.address===undefined && /address|street/.test(n) && !/e ?mail|city|state|zip|postal|2|line 2/.test(n)) map.address=i; });
+  map.children=[]; norms.forEach(function(n,i){ if(/^child|^children/.test(n)) map.children.push(i); });
   return map;
 }
-function buildCsvRecords(){
-  if(!csvRows) return []; const flip=$("csvFlip").checked, skip=$("csvSkip").checked;
-  const existing=new Set(data.map(function(p){ return lower(p.name); })), out=[], seen=new Set(); csvUnmatched=0;
-  csvRows.forEach(function(r,idx){
-    let name=String(((csvMap.name!=null)?r[csvMap.name]:r[0])||"").trim();
-    if(flip && name.indexOf(",")>=0){ const pp=name.split(","); name=((pp[1]||"").trim()+" "+(pp[0]||"").trim()).trim(); }
-    if(!name) return; const k=name.toLowerCase(); if(skip && existing.has(k)) return; if(seen.has(k)) return; seen.add(k);
-    const rec={id:"m"+Date.now()+"_"+idx,name:name,updated:todayStr()}, unknown=[];
-    ["household","phone","prepStatus","endowmentStatus","submitting","indexing","consultant","notes"].forEach(function(f){
-      if(csvMap[f]==null||r[csvMap[f]]==null) return; const v=String(r[csvMap[f]]).trim(); if(!v) return;
-      if(FIELD_LABEL[f]){ const nv=normValue(f,v); if(nv.bad){ unknown.push(FIELD_LABEL[f]+": "+v); csvUnmatched++; } else rec[f]=nv.v; } else rec[f]=v;
+function findHeaderRow(rows){
+  for(let i=0;i<Math.min(rows.length,12);i++){ const m=dirMap(rows[i]); if(m.name!==undefined||m.first!==undefined||m.head!==undefined) return {idx:i,map:m}; }
+  return null;
+}
+/* Names: "Last, First Middle" or "First Middle Last" → {display, first, last} */
+function splitName(raw,lastFirst){
+  let s=String(raw||"").replace(/\s+/g," ").trim(); if(!s) return null;
+  if(s.indexOf(",")>=0 && lastFirst!==false){ const i=s.indexOf(","); const last=s.slice(0,i).trim(), given=s.slice(i+1).trim();
+    return {display:(given+" "+last).trim(), first:(given.split(" ")[0]||last), last:last}; }
+  const parts=s.split(" "); return {display:s, first:parts[0], last:parts.length>1?parts[parts.length-1]:""};
+}
+function nameKey(first,last){ return (String(first||"")+"|"+String(last||"")).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z|]/g,""); }
+function keyOfExisting(p){ const n=splitName(p.name,true); return n?nameKey(n.first,n.last):""; }
+function ageFrom(age,birth){
+  const a=parseInt(age,10); if(!isNaN(a)) return a;
+  if(birth){ let d=parseD(String(birth).trim());
+    if(isNaN(d)){ const m=/^(\d{1,2})\s+([A-Za-z]{3})\w*\s+(\d{4})$/.exec(String(birth).trim()); if(m) d=new Date(m[2]+" "+m[1]+", "+m[3]); }
+    if(typeof birth==="number"){ d=new Date(Math.round((birth-25569)*86400000)); }
+    if(!isNaN(d)){ const n=new Date(); let y=n.getFullYear()-d.getFullYear(); if(n.getMonth()<d.getMonth()||(n.getMonth()===d.getMonth()&&n.getDate()<d.getDate())) y--; return y; } }
+  return null;
+}
+function ageGroup(a){ if(a===null||a===undefined) return ""; return a>=18?"Adult":a>=11?"Youth":"Child"; }
+function addrKey(a,z){ return (String(a||"").toLowerCase().replace(/\b(street|st|avenue|ave|road|rd|drive|dr|lane|ln|court|ct|circle|cir|way|place|pl|south|s|north|n|east|e|west|w|apt|unit|#)\b\.?/g,"").replace(/[^a-z0-9]/g,"")+"|"+String(z||"").replace(/[^0-9]/g,"").slice(0,5)); }
+
+async function readDirectoryFile(file){
+  const name=(file.name||"").toLowerCase();
+  if(/\.xlsx?$/.test(name)){
+    const XLSX=await import("https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs");
+    const wb=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:false});
+    let best=null;
+    wb.SheetNames.forEach(function(sn){ const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:false,defval:""}).filter(function(r){ return r.some(function(c){return String(c).trim()!=="";}); });
+      if(!best && findHeaderRow(rows)) best=rows; });
+    return best||[];
+  }
+  return parseCSV(await file.text());
+}
+
+/* Turn the file rows into people grouped into households. */
+function buildDirectory(rows){
+  const hr=findHeaderRow(rows); if(!hr) return {error:"Couldn't find a Name column in that file. Make sure the first rows include a header such as Name, Preferred Name, or Head of House."};
+  const map=hr.map, body=rows.slice(hr.idx+1), cell=function(r,k){ return map[k]!==undefined?String(r[map[k]]==null?"":r[map[k]]).trim():""; };
+  // Is the list in "Last, First" order? Look at the names.
+  const sample=body.slice(0,200).map(function(r){ return cell(r,"name")||cell(r,"head"); }).filter(Boolean);
+  const lastFirst=sample.length>0 && sample.filter(function(s){return s.indexOf(",")>0;}).length/sample.length>=0.5;
+  const people=[]; let perRowHouseholds=false;
+  if(map.name===undefined && map.first===undefined && map.head!==undefined){
+    // one row per household: Head of House (+ Spouse, + Children)
+    perRowHouseholds=true;
+    body.forEach(function(r,ri){
+      const hk="row"+ri, addr=cell(r,"address"), zip=cell(r,"zip");
+      const head=splitName(cell(r,"head"),lastFirst); if(!head) return;
+      people.push({n:head,age:null,group:hk,isHead:true,phone:cell(r,"phone"),addr:addr,zip:zip,row:r});
+      const sp=splitName(cell(r,"spouse"),lastFirst); if(sp){ if(!sp.last||sp.display.split(" ").length===1){ sp.last=head.last; sp.display=sp.display+" "+head.last; } people.push({n:sp,age:null,group:hk,row:r}); }
+      map.children.forEach(function(ci){ String(r[ci]||"").split(/[;\n|]+/).forEach(function(c){ const k=splitName(c.trim(),lastFirst); if(k){ if(k.display.split(" ").length===1){ k.last=head.last; k.display=k.display+" "+head.last; } people.push({n:k,age:null,group:hk,child:true,row:r}); } }); });
     });
-    if(unknown.length) rec.notes=(rec.notes?rec.notes+" · ":"")+"[From import] "+unknown.join("; ");
-    out.push(rec);
+  } else {
+    body.forEach(function(r){
+      let n=null;
+      if(map.first!==undefined||map.last!==undefined){ const f=cell(r,"first"), l=cell(r,"last"); if(f||l) n={display:(f+" "+l).trim(),first:f.split(" ")[0]||l,last:l}; }
+      if(!n) n=splitName(cell(r,"name"),lastFirst);
+      if(!n) return;
+      people.push({n:n,age:ageFrom(cell(r,"age"),map.birth!==undefined?r[map.birth]:""),hh:cell(r,"household"),head:cell(r,"head"),phone:cell(r,"phone"),addr:cell(r,"address"),zip:cell(r,"zip"),row:r});
+    });
+  }
+  // how to group
+  let method;
+  if(perRowHouseholds) method="Each row is a household (head of house, spouse, children)";
+  else if(map.household!==undefined && people.some(function(p){return p.hh;})){ method="Household column"; people.forEach(function(p){ p.group=p.hh?"h:"+p.hh.toLowerCase():"solo:"+p.n.display; }); }
+  else if(map.head!==undefined && people.some(function(p){return p.head;})){ method="Head of house column"; people.forEach(function(p){ p.group=p.head?"hd:"+p.head.toLowerCase():"solo:"+p.n.display; }); }
+  else if(map.address!==undefined && people.some(function(p){return p.addr;})){ method="Shared address"; people.forEach(function(p){ p.group=p.addr?"a:"+addrKey(p.addr,p.zip):"solo:"+p.n.display; }); }
+  else { method="No household information — everyone is listed as a single"; people.forEach(function(p){ p.group="solo:"+p.n.display; }); }
+  // build groups
+  const groups={}, order=[];
+  people.forEach(function(p){ if(!groups[p.group]){ groups[p.group]={key:p.group,people:[]}; order.push(p.group); } groups[p.group].people.push(p); });
+  const list=order.map(function(k){ return groups[k]; });
+  list.forEach(function(g){
+    g.people.forEach(function(p){ p.type=ageGroup(p.age)||(p.child?"Child":"Adult"); });
+    // head: named head of house, else the oldest adult, else the first listed
+    let head=g.people.find(function(p){ return p.isHead; });
+    if(!head && g.people[0].head){ const hn=splitName(g.people[0].head,lastFirst); head=g.people.find(function(p){ return hn && nameKey(p.n.first,p.n.last)===nameKey(hn.first,hn.last); }); }
+    if(!head){ const adults=g.people.filter(function(p){return p.type==="Adult";}); head=adults.sort(function(a,b){ return (b.age||0)-(a.age||0); })[0]||g.people[0]; }
+    g.head=head;
+    const adults=g.people.filter(function(p){return p.type==="Adult";}).length;
+    g.kind = (g.people.length===1 && g.people[0].type==="Adult") ? "single" : (adults===1 && g.people.length>1 ? "singleparent" : "family");
+    // family name
+    let fam="";
+    const hhv=g.people[0].hh;
+    if(hhv){ fam=hhv.indexOf(",")>0?hhv.slice(0,hhv.indexOf(",")).trim()+" Family":hhv; }
+    else fam=(head.n.last||head.n.display)+" Family";
+    g.famName=fam;
   });
-  return out;
+  // two different households with the same family name → add the head's first name
+  const seen={}; list.forEach(function(g){ if(g.kind==="single") return; const k=g.famName.toLowerCase(); (seen[k]=seen[k]||[]).push(g); });
+  Object.keys(seen).forEach(function(k){ if(seen[k].length>1) seen[k].forEach(function(g){ g.famName=g.famName+" ("+g.head.n.first+")"; }); });
+  return {method:method,lastFirst:lastFirst,map:map,groups:list,people:people};
 }
-function renderCsvPreview(){
-  const pv=$("csvPreview"); if(!csvRows){ pv.innerHTML=""; return; }
-  const cols=csvHeaders?csvHeaders.map(function(h,i){ const w=Object.keys(csvMap).find(function(k){return csvMap[k]===i;}); return w?'<b>'+esc(h)+'</b> → '+w:esc(h)+' (ignored)'; }).join(" · "):"No header row — the first column is used as Name.";
-  const recs=buildCsvRecords();
-  pv.innerHTML='Detected <b>'+csvRows.length+'</b> rows. Columns: '+cols+'.<br>Ready to import <b style="color:var(--ink)">'+recs.length+'</b>'+(recs.length<csvRows.length?' ('+(csvRows.length-recs.length)+' skipped as duplicates/blank)':'')+
-    (csvUnmatched?'<br><span style="color:var(--warn)">'+pl(csvUnmatched,"value")+' didn\'t match the tracker\'s choices and will be saved in Notes.</span>':'')+
-    (recs.length?'<br>Preview: '+recs.slice(0,5).map(function(r){return esc(r.name)+(r.household?' ('+esc(r.household)+')':'');}).join(", ")+(recs.length>5?"…":""):"");
+
+/* Compare with what's already in the tracker. */
+let dirPlan=null;
+function planDirectory(dir){
+  const existing=data.filter(isIndiv), byKey={};
+  existing.forEach(function(p){ const k=keyOfExisting(p); if(k) (byKey[k]=byKey[k]||[]).push(p); });
+  const used=new Set(), plan={groups:[],newPeople:0,updated:0,movedFam:0,same:0,missing:[],newFamilies:0,reuseFamilies:0};
+  dir.groups.forEach(function(g){
+    const pg={g:g,members:[],famName:g.kind==="single"?"":g.famName};
+    g.people.forEach(function(dp){
+      const k=nameKey(dp.n.first,dp.n.last), cands=(byKey[k]||[]).filter(function(p){return !used.has(p.id);});
+      let match=null;
+      if(cands.length===1) match=cands[0];
+      else if(cands.length>1) match=cands.find(function(p){ return lower(p.household)===lower(pg.famName); })||cands[0];
+      if(match) used.add(match.id);
+      pg.members.push({dp:dp,match:match});
+    });
+    // keep the committee's existing family card name if most of this household is already on one
+    if(g.kind!=="single"){
+      const cur={}; pg.members.forEach(function(m){ if(m.match && m.match.household) cur[m.match.household]=(cur[m.match.household]||0)+1; });
+      const best=Object.keys(cur).sort(function(a,b){return cur[b]-cur[a];})[0];
+      if(best && cur[best]>=Math.ceil(pg.members.filter(function(m){return m.match;}).length/2)){ pg.famName=best; plan.reuseFamilies++; }
+      else if(!units().byKey[lower(pg.famName)]) plan.newFamilies++;
+    }
+    pg.members.forEach(function(m){
+      const target=pg.famName;
+      if(!m.match){ m.status="new"; plan.newPeople++; return; }
+      const p=m.match, ch={};
+      if((p.household||"").trim()!==target) ch.household=target;
+      if(m.dp.age!==null && m.dp.type && norm(p).type!==m.dp.type) ch.personType=m.dp.type;
+      if(m.dp.phone && m.dp.phone!==(p.phone||"")) ch.phone=m.dp.phone;
+      if(p.movedOut) ch.movedOut="";
+      m.changes=ch;
+      if(ch.household!==undefined){ m.status="moved"; plan.movedFam++; } else if(Object.keys(ch).length){ m.status="upd"; plan.updated++; } else { m.status="same"; plan.same++; }
+    });
+    plan.groups.push(pg);
+  });
+  plan.missing=existing.filter(function(p){ return !used.has(p.id) && !p.movedOut; });
+  plan.missingDefault = existing.length>0 && plan.missing.length/existing.length<=0.3;
+  return plan;
 }
-$("csvPick").addEventListener("click", function(){ $("csvFile").click(); });
-$("csvFile").addEventListener("change", function(e){
-  const f=e.target.files[0]; if(!f) return; const r=new FileReader(), m=$("csvMsg");
-  r.onload=function(){ try{
-    const rows=parseCSV(r.result); if(!rows.length){ m.className="smsg err"; m.textContent="That file looks empty."; return; }
-    const fm=detectMap(rows[0]);
-    if(Object.keys(fm).length){ csvHeaders=rows[0]; csvRows=rows.slice(1); csvMap=fm; if(csvMap.name==null) csvMap.name=0; } else { csvHeaders=null; csvRows=rows; csvMap={name:0}; }
-    m.textContent=""; $("csvOpts").style.display="block"; renderCsvPreview();
-  }catch(err){ m.className="smsg err"; m.textContent="Could not read that CSV."; } };
-  r.readAsText(f); e.target.value="";
+
+function renderDirPreview(){
+  const box=$("dirPreview"); if(!dirPlan){ box.style.display="none"; box.innerHTML=""; return; }
+  const d=dirPlan.dir, pl2=dirPlan.plan, G=pl2.groups;
+  const fams=G.filter(function(x){return x.g.kind==="family";}).length, sp=G.filter(function(x){return x.g.kind==="singleparent";}).length, sg=G.filter(function(x){return x.g.kind==="single";}).length;
+  const types={Adult:0,Youth:0,Child:0}; d.people.forEach(function(p){ types[p.type]=(types[p.type]||0)+1; });
+  let h='<div class="hint"><b style="color:var(--ink)">'+pl(d.people.length,"person")+'</b> found · grouped by: <b style="color:var(--ink)">'+esc(d.method)+'</b>'+(d.lastFirst?' · names read as “Last, First”':'')+'</div>';
+  h+='<div class="dsum"><div><b>'+fams+'</b><span>Families</span></div><div><b>'+sp+'</b><span>Single-parent families</span></div><div><b>'+sg+'</b><span>Singles</span></div>'+
+    '<div><b>'+types.Adult+' · '+types.Youth+' · '+types.Child+'</b><span>Adults · youth · children</span></div>'+
+    '<div><b>'+pl2.newPeople+'</b><span>New to the tracker</span></div><div><b>'+(pl2.updated+pl2.movedFam)+'</b><span>Already here — details updated</span></div>'+
+    '<div><b>'+pl2.same+'</b><span>Already here — no change</span></div><div><b>'+pl2.missing.length+'</b><span>In the tracker but not in this file</span></div></div>';
+  if(d.method.indexOf("No household")===0) h+='<div class="note-box" style="margin-bottom:10px">This file has no household, head-of-house or address column, so everyone will be listed as a single. If you can, export the list with addresses or households included.</div>';
+  if(!types.Youth && !types.Child && d.map.age===undefined && d.map.birth===undefined) h+='<div class="note-box" style="margin-bottom:10px">No Age or Birth Date column, so everyone is treated as an adult. Single parents and children can\'t be told apart. Include ages in the export if you can.</div>';
+  h+='<details class="dd" open><summary>Check the families ('+G.length+')</summary><div class="dscroll">'+G.map(function(pg){
+    const label=pg.g.kind==="single"?"Single":pg.g.kind==="singleparent"?"Single-parent family":"Family";
+    return '<div class="dfam"><b>'+esc(pg.g.kind==="single"?pg.members[0].dp.n.display:pg.famName)+'</b> <span class="hint">· '+label+'</span><br>'+
+      pg.members.map(function(m){ const t=m.status==="new"?'<span class="tag new">new</span>':m.status==="moved"?'<span class="tag mv">'+(m.changes.household?"new family":"now single")+'</span>':m.status==="upd"?'<span class="tag upd">updated</span>':'';
+        return esc(m.dp.n.display)+(m.dp.type!=="Adult"?' <span class="hint">('+m.dp.type.toLowerCase()+(m.dp.age!==null?", "+m.dp.age:"")+')</span>':'')+t; }).join(" · ")+'</div>'; }).join("")+'</div></details>';
+  if(pl2.missing.length){
+    h+='<details class="dd" open><summary>Not in this file ('+pl2.missing.length+') — moved out?</summary>'+
+      '<div class="hint" style="margin:4px 0 8px">'+(pl2.missingDefault?'Checked people will be marked as moved out. They\'re hidden from lists but kept, with their history, and can be restored from Settings.':'A lot of people are missing from this file, so none are checked. If this is the whole ward list, check the ones who have moved.')+'</div>'+
+      '<label class="check" style="margin-bottom:6px"><input type="checkbox" id="mvAll"'+(pl2.missingDefault?" checked":"")+'> Select all</label><div class="dscroll" style="max-height:220px">'+
+      pl2.missing.map(function(p){ return '<label class="batchrow"><input type="checkbox" class="mvChk" data-id="'+esc(p.id)+'"'+(pl2.missingDefault?" checked":"")+'><span class="bn">'+esc(p.name)+'</span><span class="bh">'+esc(p.household||"single")+'</span></label>'; }).join("")+'</div></details>';
+  }
+  h+='<div class="row" style="margin-top:14px"><button class="btn primary" id="dirApply">Apply to the tracker</button><button class="btn ghost" id="dirCancel">Cancel</button></div>';
+  box.innerHTML=h; box.style.display="block";
+  const mvAll=$("mvAll"); if(mvAll) mvAll.addEventListener("change", function(){ box.querySelectorAll(".mvChk").forEach(function(c){ c.checked=mvAll.checked; }); });
+  $("dirCancel").addEventListener("click", function(){ dirPlan=null; renderDirPreview(); $("dirMsg").textContent=""; });
+  $("dirApply").addEventListener("click", applyDirectory);
+}
+$("dirPick").addEventListener("click", function(){ $("dirFile").click(); });
+$("dirFile").addEventListener("change", async function(e){
+  const f=e.target.files[0]; e.target.value=""; if(!f) return; const m=$("dirMsg");
+  m.className="smsg"; m.textContent="Reading "+f.name+"…";
+  try{
+    const rows=await readDirectoryFile(f);
+    if(!rows.length){ m.className="smsg err"; m.textContent="That file looks empty."; return; }
+    const dir=buildDirectory(rows);
+    if(dir.error){ m.className="smsg err"; m.textContent=dir.error; return; }
+    if(!dir.people.length){ m.className="smsg err"; m.textContent="No names found in that file."; return; }
+    dirPlan={dir:dir,plan:planDirectory(dir),file:f.name}; m.textContent=""; renderDirPreview();
+    $("dirPreview").scrollIntoView({behavior:"smooth",block:"start"});
+  }catch(err){ m.className="smsg err"; m.textContent="Could not read that file"+(err&&err.message?": "+err.message:"")+". Try saving it as CSV."; }
 });
-$("csvFlip").addEventListener("change", renderCsvPreview); $("csvSkip").addEventListener("change", renderCsvPreview);
-$("csvCancel").addEventListener("click", function(){ csvRows=null; csvHeaders=null; csvMap={}; $("csvOpts").style.display="none"; $("csvPreview").innerHTML=""; });
-$("csvImport").addEventListener("click", async function(){
-  const recs=buildCsvRecords(), m=$("csvMsg"), btn=$("csvImport"); if(!recs.length){ m.className="smsg err"; m.textContent="Nothing to import."; return; }
-  const type=$("csvType").value, st=new Date(), iid="imp_"+st.getTime(), label=(type==="Household"?"Families":"Members")+" — "+st.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
-  recs.forEach(function(r){ r.recordType=type; r.importId=iid; r.importLabel=label; });
-  btn.disabled=true; m.className="smsg"; m.textContent="Importing "+recs.length+"…";
-  try{ await batchWrite(COL,recs); m.className="smsg ok"; m.textContent="Imported "+recs.length+"."; csvRows=null; $("csvOpts").style.display="none"; $("csvPreview").innerHTML=""; }
-  catch(err){ m.className="smsg err"; m.textContent="Import failed: "+(err.code||err.message); } finally{ btn.disabled=false; }
-});
+async function applyDirectory(){
+  if(!dirPlan) return;
+  const plan=dirPlan.plan, m=$("dirMsg"), btn=$("dirApply"), today=todayStr();
+  const st=new Date(), iid="dir_"+st.getTime(), label="Ward directory — "+st.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
+  const writes=[], famRecs={};
+  units().list.forEach(function(u){ if(u.kind==="family"&&u.rec) famRecs[lower(u.name)]=u.rec; });
+  let nNew=0,nUpd=0,nFam=0;
+  plan.groups.forEach(function(pg){
+    const fam=pg.famName;
+    if(fam && !famRecs[lower(fam)]){
+      // carry a former single's helper/next step to the new family card
+      const carry={}; pg.members.forEach(function(mm){ const p=mm.match; if(p && !(p.household||"").trim()){ ["helper","nextStep","followUp","lastContact"].forEach(function(k){ if(p[k] && !carry[k]) carry[k]=p[k]; }); } });
+      const rec=Object.assign({id:newId("h"),name:fam,recordType:"Household",v2:true,updated:today,importId:iid,importLabel:label},carry);
+      famRecs[lower(fam)]=rec; writes.push(rec); nFam++;
+    }
+    pg.members.forEach(function(mm){
+      if(mm.status==="new"){
+        const dp=mm.dp, r=dp.row||[], map=dirPlan.dir.map;
+        const rec={id:newId("m"),name:dp.n.display,recordType:"Individual",household:fam,personType:dp.type,v2:true,templePath:"",lessons:[],chart:"000000000000000",updated:today,importId:iid,importLabel:label};
+        if(dp.phone) rec.phone=dp.phone;
+        const unknown=[];
+        ["prepStatus","endowmentStatus","submitting","indexing","consultant","notes"].forEach(function(k){
+          if(map[k]===undefined) return; const v=String(r[map[k]]||"").trim(); if(!v) return;
+          if(FIELD_LABEL[k]){ const nv=normValue(k,v); if(nv.bad) unknown.push(FIELD_LABEL[k]+": "+v); else rec[k]=nv.v; } else rec[k]=v; });
+        if(rec.prepStatus||rec.endowmentStatus||rec.submitting){ delete rec.v2; delete rec.templePath; delete rec.lessons; } // let the older-status mapping work out the path
+        if(unknown.length) rec.notes=(rec.notes?rec.notes+" · ":"")+"[From import] "+unknown.join("; ");
+        writes.push(rec); nNew++;
+      } else if(mm.changes && Object.keys(mm.changes).length){
+        writes.push(Object.assign({id:mm.match.id,updated:today},mm.changes)); nUpd++;
+      }
+    });
+  });
+  const mv=Array.from(document.querySelectorAll("#dirPreview .mvChk:checked")).map(function(c){return c.dataset.id;});
+  mv.forEach(function(id){ writes.push({id:id,movedOut:today,updated:today}); });
+  // family cards left with nobody in them after the move-outs are marked moved too
+  const leaving=new Set(mv), stay=new Set(); plan.groups.forEach(function(pg){ if(pg.famName) stay.add(lower(pg.famName)); });
+  units().list.forEach(function(u){ if(u.kind==="family" && u.rec && !stay.has(lower(u.name)) && u.members.length && u.members.every(function(p){ return leaving.has(p.id); })) writes.push({id:u.rec.id,movedOut:today,updated:today}); });
+  if(!writes.length){ m.className="smsg ok"; m.textContent="Everything already matches the directory. Nothing to change."; dirPlan=null; renderDirPreview(); return; }
+  if(!confirm("Apply "+pl(writes.length,"change")+"? ("+nNew+" new, "+nUpd+" updated, "+nFam+" new family cards, "+mv.length+" marked moved out)")) return;
+  btn.disabled=true; m.className="smsg"; m.textContent="Saving…";
+  try{ await batchWrite(COL,writes); m.className="smsg ok";
+    m.textContent="Done: "+pl(nNew,"new person")+", "+nUpd+" updated, "+pl(nFam,"new family card")+", "+mv.length+" marked moved out.";
+    dirPlan=null; renderDirPreview();
+  }catch(err){ m.className="smsg err"; m.textContent="Stopped partway: "+(err.code||err.message)+". It's safe to run the same file again."; btn.disabled=false; }
+}
 $("csvTemplate").addEventListener("click", function(){
-  const t="Name,Household,Phone,Prep Status,Endowment Status,Submitting Names,Indexing,Role,Notes\n"+
-    '"Fifita, Sione","Fifita Family","801-555-0100","Currently Enrolled","Recommend in Progress","Active","Occasionally","Temple & FH Consultant","Example — delete before importing"\n'+
-    '"Mary Tupou","","","Not Enrolled","Not Endowed","No","No","",""\n';
-  downloadBlob(new Blob([t],{type:"text/csv"}),"temple-fh-import-template.csv");
+  const t="Name,Household,Age,Phone,Address\n"+
+    '"Fifita, Sione","Fifita Family",42,"801-555-0100","123 Main St"\n'+'"Fifita, Mele","Fifita Family",40,"",""\n'+'"Fifita, Ana","Fifita Family",14,"",""\n'+
+    '"Tupou, Mary","",29,"801-555-0101",""\n';
+  downloadBlob(new Blob([t],{type:"text/csv"}),"ward-directory-template.csv");
 });
+
+/* Moved out list (Settings) */
+function renderMoved(){
+  const mv=movedData.filter(isIndiv);
+  $("movedPanel").style.display=mv.length?"block":"none";
+  $("movedList").innerHTML=mv.map(function(p){ return '<div class="batchrow" style="border:1px solid var(--line);border-radius:10px;margin-bottom:6px"><span class="bn">'+esc(p.name)+'</span><span class="bh">'+esc(p.household||"single")+' · moved '+esc(fmtDate(p.movedOut,true))+'</span><button class="btn ghost sm" data-restore="'+esc(p.id)+'">Restore</button></div>'; }).join("");
+}
+$("movedList").addEventListener("click", function(e){ const b=e.target.closest("[data-restore]"); if(!b) return;
+  const p=movedData.find(function(x){return x.id===b.dataset.restore;}); const jobs=[writeMember({id:b.dataset.restore,movedOut:"",updated:todayStr()})];
+  if(p && p.household){ const h=movedData.find(function(x){ return isHouse(x) && lower(x.name)===lower(p.household); }); if(h) jobs.push(writeMember({id:h.id,movedOut:"",updated:todayStr()})); }
+  Promise.all(jobs).then(function(){ toast("Restored"); }); });
 
 /* =====================================================================
    RENDER ALL
    ===================================================================== */
 function renderAll(){
   _units=null; data.forEach(function(p){ p.__n=null; });
-  fillDatalists(); renderWeek(); renderPeople(); renderTemple(); renderFh(); renderRes(); renderReport(); renderHistory(); renderDanger();
+  fillDatalists(); renderWeek(); renderPeople(); renderTemple(); renderFh(); renderRes(); renderReport(); renderHistory(); renderDanger(); renderMoved();
   if(batchOverlay.classList.contains("show")) renderBatch();
 }
 </script>
