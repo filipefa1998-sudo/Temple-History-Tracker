@@ -206,6 +206,12 @@
   .panel .row select,.panel .row input[type=date]{padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--text)}
   .cohorthead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
   .cohorthead .meta{font-size:12px;color:var(--muted)}
+  .cohorthead .due{font-size:11px;font-weight:700;color:var(--danger);background:#f6e1e1;border-radius:20px;padding:2px 9px}
+  .syncerr{background:#f6e1e1;border:1px solid #e3bcbc;color:var(--danger);border-radius:11px;padding:12px 15px;font-size:13px;margin-bottom:18px}
+  .rv-chips{display:flex;flex-wrap:wrap;gap:7px}
+  .rv-chip{background:#fff;border:1px solid var(--line);border-radius:20px;padding:5px 11px;font-size:12.5px;color:var(--ink);cursor:pointer}
+  .rv-chip:hover{background:#faf7ef}
+  .rv-detail{font-size:12.5px;color:var(--muted);margin-top:3px}
 
   @media print{
     .overlay,.topbar,.no-print{display:none !important}
@@ -264,6 +270,7 @@
     </div>
   </header>
   <main>
+    <div id="syncErr" class="syncerr" style="display:none"></div>
 
     <section class="view active" id="view-dash">
       <div class="vhead"><h2 class="serif">Temple &amp; Family History Overview</h2><span class="note" id="updatedNote"></span></div>
@@ -295,13 +302,16 @@
           <option value="prepLapsed">Prep class lapsed — reach out</option>
           <option value="endowSet">Endowment date set</option>
           <option value="endowed">Endowed</option>
-          <option value="endowNeed">Prep done — endowment not set</option>
+          <option value="endowRec">Recommend in progress</option>
+          <option value="endowNeed">Prep done — endowment not started</option>
           <option value="submitting">Actively submitting names</option>
+          <option value="names">Has names reserved for temple</option>
           <option value="indexing">Actively indexing</option>
           <option value="gen6">Family at 6+ generations</option>
           <option value="genNeed">Under 6 generations</option>
           <option value="rotNow">Currently rotating (FH group)</option>
           <option value="rotNext">Upcoming rotation</option>
+          <option value="rotDue">Rotation group due to rotate</option>
           <option value="consultant">Temple &amp; FH consultants / leaders</option>
         </select>
       </div>
@@ -351,7 +361,7 @@
       <div class="vhead"><h2 class="serif">History &amp; Trends</h2><button class="btn primary no-print" id="printHistBtn">Print / Save as PDF</button></div>
       <div class="panel no-print" style="max-width:none">
         <h3>Log a Milestone</h3>
-        <p>Each entry is stamped with its date so quarter-over-quarter trends build over time. Marking a prep class “Completed,” an endowment “Endowed,” or a Quarter Plan goal “Completed” also records here automatically.</p>
+        <p>Each entry is stamped with its date so quarter-over-quarter trends build over time. These record here automatically: a prep class marked “Completed,” an endowment marked “Endowed,” a Quarter Plan goal marked “Completed,” reaching 6 generations, and a rotation group marked “Completed.” Changing one of those dates updates its entry; undoing the status removes it.</p>
         <div class="row">
           <select id="logMember"></select>
           <select id="logMilestone"></select>
@@ -397,7 +407,7 @@
         <div class="smsg" id="csvMsg"></div>
       </div>
       <div class="panel">
-        <h3>Backup &amp; Migration</h3><p>Export a JSON backup of all members, or import a JSON backup into the cloud.</p>
+        <h3>Backup &amp; Migration</h3><p>Export a JSON backup of all members and milestone history, or restore a backup into the cloud (members and history both come back).</p>
         <div class="row">
           <button class="btn gold" id="exportBtn">Export backup</button>
           <button class="btn ghost" id="importBtn">Import into cloud</button>
@@ -497,7 +507,11 @@ const COL = "members";
 const LEDGER = "ledger";
 const STALE_DAYS = 21;
 const GEN_GOAL = 6;
-const MILESTONES = ["Enrolled in Temple Prep","Completed Temple Prep Class","Limited-Use Recommend (Baptisms)","Temple Recommend (Full)","Endowment","Sealing — Spouse","Sealing — Family","Reached 6 Generations","Names Submitted to Temple","Completed FH Rotation","Other"];
+const MILESTONES = ["Enrolled in Temple Prep","Completed Temple Prep Class","Limited-Use Recommend (Baptisms)","Temple Recommend (Full)","Endowment","Sealing — Spouse","Sealing — Family","Reached 6 Generations","Names Submitted to Temple","Completed FH Rotation","Quarter Goal Completed","Other"];
+/* Older history saved a completed quarter goal with the goal's own text as the milestone.
+   Those are shown as "Quarter Goal Completed" with the text as the detail line. */
+function msType(e){ const m=e.milestone||"Other"; return MILESTONES.indexOf(m)>=0?m:"Quarter Goal Completed"; }
+function msDetail(e){ const m=e.milestone||""; if(e.detail) return e.detail; return MILESTONES.indexOf(m)>=0?"":m; }
 
 const OPTS = {
   prepStatus:["Not Enrolled","Upcoming — Next Class","Currently Enrolled","Attending","Completed","Did Not Complete"],
@@ -510,8 +524,16 @@ const OPTS = {
 
 let data=[], editingId=null;
 const $=function(id){ return document.getElementById(id); };
-function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];}); }
-function daysSince(d){ const x=new Date(d); return isNaN(x)?null:(Date.now()-x)/86400000; }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+/* Dates: "YYYY-MM-DD" values are calendar days in local (Utah) time, never UTC. */
+function parseD(s){
+  if(s instanceof Date) return s;
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s||"").trim());
+  if(m) return new Date(+m[1],+m[2]-1,+m[3]);
+  return new Date(s);
+}
+function todayStr(){ const n=new Date(); return n.getFullYear()+"-"+String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0"); }
+function daysSince(d){ if(!d) return null; const x=parseD(d); return isNaN(x)?null:(Date.now()-x)/86400000; }
 function genNum(p){ const n=parseInt(p.generations,10); return isNaN(n)?0:n; }
 function inPrepNow(p){ return p.prepStatus==="Currently Enrolled"||p.prepStatus==="Attending"; }
 function prepDone(p){ return p.prepStatus==="Completed"; }
@@ -519,21 +541,39 @@ function typeOf(p){ return p.recordType==="Household"?"Household":"Individual"; 
 function isIndiv(p){ return typeOf(p)==="Individual"; }
 function isHouse(p){ return typeOf(p)==="Household"; }
 function curQuarter(){ const n=new Date(); return n.getFullYear()+" Q"+(Math.floor(n.getMonth()/3)+1); }
-function quarterOf(s){ const d=new Date(s); if(isNaN(d)) return null; return d.getFullYear()+" Q"+(Math.floor(d.getMonth()/3)+1); }
+function quarterOf(s){ if(!s) return null; const d=parseD(s); if(isNaN(d)) return null; return d.getFullYear()+" Q"+(Math.floor(d.getMonth()/3)+1); }
 function qIdx(q){ if(!q||q==="Unset") return null; const m=/^(\d{4}) Q([1-4])$/.exec(q); return m?(+m[1])*4+(+m[2]):null; }
 function quarterOptions(){ const n=new Date(); let y=n.getFullYear(), q=Math.floor(n.getMonth()/3)+1; const a=["Unset"]; for(let i=0;i<5;i++){ a.push(y+" Q"+q); q++; if(q>4){q=1;y++;} } return a; }
 
 /* ===================== IDLE TIMEOUT (30 min) ===================== */
-let idleTimer=null; const IDLE_MS=30*60*1000;
+/* Last activity is kept in localStorage so the 30 minutes also applies when the
+   app is closed and reopened, and activity in another tab keeps every tab alive. */
+let idleTimer=null, lastMark=0, justSignedIn=false; const IDLE_MS=30*60*1000, LAST_KEY="tfh_last";
+function getLast(){ try{ return parseInt(localStorage.getItem(LAST_KEY),10)||0; }catch(e){ return 0; } }
+function markActive(force){ const now=Date.now(); if(!force && now-lastMark<15000) return; lastMark=now; try{ localStorage.setItem(LAST_KEY,String(now)); }catch(e){} }
+function clearLast(){ try{ localStorage.removeItem(LAST_KEY); }catch(e){} }
 function clearIdle(){ if(idleTimer){ clearTimeout(idleTimer); idleTimer=null; } }
-function armIdle(){ if(!auth.currentUser) return; clearIdle(); idleTimer=setTimeout(function(){ try{ sessionStorage.setItem("tfh_idle","1"); }catch(e){} signOut(auth); }, IDLE_MS); }
-["mousemove","keydown","click","touchstart","scroll"].forEach(function(ev){ document.addEventListener(ev,function(){ if(auth.currentUser) armIdle(); },{passive:true}); });
+function idleSignOut(){ try{ sessionStorage.setItem("tfh_idle","1"); }catch(e){} clearLast(); signOut(auth); }
+function armIdle(){
+  if(!auth.currentUser) return; clearIdle();
+  const left=Math.max(1000, IDLE_MS-(Date.now()-(getLast()||Date.now())));
+  idleTimer=setTimeout(function(){
+    if(Date.now()-getLast()>=IDLE_MS) idleSignOut(); else armIdle(); // another tab was active
+  }, left);
+}
+["mousemove","keydown","click","touchstart","scroll"].forEach(function(ev){ document.addEventListener(ev,function(){ if(auth.currentUser){ markActive(false); armIdle(); } },{passive:true}); });
+document.addEventListener("visibilitychange", function(){
+  if(document.visibilityState==="visible" && auth.currentUser){ const l=getLast(); if(l && Date.now()-l>=IDLE_MS) idleSignOut(); else armIdle(); }
+});
 
 /* ===================== AUTH ===================== */
 let unsub=null, unsubL=null;
 const gate=$("gate"), appEl=$("app"), gateLoading=$("gateLoading"), gateLogin=$("gateLogin"), gateMsg=$("gateMsg");
 onAuthStateChanged(auth, function(user){
   if(user){
+    const last=getLast();
+    if(!justSignedIn && last && Date.now()-last>=IDLE_MS){ idleSignOut(); return; }
+    justSignedIn=false; markActive(true);
     gate.style.display="none"; appEl.style.display="flex";
     $("meEmail").textContent=user.email||"(unknown)"; armIdle(); renderAll(); startSync();
   }else{
@@ -555,8 +595,9 @@ function doSignin(){
   const em=$("email").value.trim(), pw=$("password").value;
   if(!em||!pw){ gateMsg.className="gatemsg"; gateMsg.textContent="Enter your email and password."; return; }
   $("signinBtn").disabled=true; gateMsg.textContent="";
+  justSignedIn=true;
   signInWithEmailAndPassword(auth,em,pw).then(function(){ $("password").value=""; })
-    .catch(function(err){ gateMsg.className="gatemsg"; gateMsg.textContent=authError(err.code); })
+    .catch(function(err){ justSignedIn=false; gateMsg.className="gatemsg"; gateMsg.textContent=authError(err.code); })
     .finally(function(){ $("signinBtn").disabled=false; });
 }
 $("signinBtn").addEventListener("click", doSignin);
@@ -568,7 +609,7 @@ $("forgotBtn").addEventListener("click", function(){
   sendPasswordResetEmail(auth,em).then(function(){ gateMsg.className="gatemsg good"; gateMsg.textContent="Reset email sent — check your inbox."; })
     .catch(function(err){ gateMsg.className="gatemsg"; gateMsg.textContent=authError(err.code); });
 });
-$("signoutBtn").addEventListener("click", function(){ signOut(auth); });
+$("signoutBtn").addEventListener("click", function(){ clearLast(); signOut(auth); });
 
 /* ===================== FIRESTORE ===================== */
 function startSync(){
@@ -576,17 +617,28 @@ function startSync(){
     unsub=onSnapshot(collection(db,COL), function(snap){
       data=[]; snap.forEach(function(d){ const o=d.data(); o.id=d.id; data.push(o); });
       data.sort(function(a,b){ return (a.name||"").localeCompare(b.name||""); });
-      renderAll();
+      syncError("members",null); renderAll();
     }, function(err){
+      syncError("members",err);
       $("membersBody").innerHTML='<tr><td colspan="10" class="empty">Could not load records: '+esc(err.code||err.message)+'. Check Firestore rules / authorization.</td></tr>';
     });
   }
   if(!unsubL){
     unsubL=onSnapshot(collection(db,LEDGER), function(snap){
       ledger=[]; snap.forEach(function(d){ const o=d.data(); o.id=d.id; ledger.push(o); });
-      renderHistory();
-    }, function(err){ /* ledger empty or rules not yet published */ });
+      syncError("ledger",null); renderHistory();
+    }, function(err){ syncError("ledger",err); });
   }
+}
+const syncErrs={};
+function syncError(which,err){
+  syncErrs[which]=err?(err.code||err.message||"error"):null;
+  const msgs=[];
+  if(syncErrs.members) msgs.push("Member records could not load ("+syncErrs.members+").");
+  if(syncErrs.ledger) msgs.push("History could not load ("+syncErrs.ledger+").");
+  const el=$("syncErr"); if(!el) return;
+  el.style.display=msgs.length?"block":"none";
+  el.textContent=msgs.length?(msgs.join(" ")+" The numbers on this page may be incomplete. If this says permission-denied, your account is not on the committee list in the Firestore rules."):"";
 }
 let ledger=[];
 function writeMember(rec){ return setDoc(doc(db,COL,rec.id),rec,{merge:true}); }
@@ -604,6 +656,9 @@ function gotoView(v){
 document.querySelectorAll("nav.tabs button").forEach(function(b){ b.addEventListener("click", function(){ gotoView(b.dataset.view); }); });
 
 /* ===================== FLAGS ===================== */
+/* One definition used by the flag, the dashboard card, the filter and the Council Report:
+   finished prep, endowment path not started yet (blank or "Not Endowed"). */
+function needsEndow(p){ return isIndiv(p) && prepDone(p) && (!p.endowmentStatus || p.endowmentStatus==="Not Endowed"); }
 function computeFlags(p){
   const f=[];
   if(isIndiv(p)){
@@ -611,15 +666,20 @@ function computeFlags(p){
       if(!p.lastAttended) f.push({t:"Confirm class attendance",c:"b-warn"});
       else{ const ds=daysSince(p.lastAttended); if(ds!==null && ds>STALE_DAYS) f.push({t:"Reach out — class lapsed",c:"b-danger"}); }
     }
-    if(prepDone(p) && p.endowmentStatus!=="Endowed" && p.endowmentStatus!=="Date Set" && p.endowmentStatus!=="Recommend in Progress"){
-      f.push({t:"Prep done — start endowment path",c:"b-warn"});
-    }
+    if(needsEndow(p)) f.push({t:"Prep done — start endowment path",c:"b-warn"});
     if(p.endowmentStatus==="Date Set" && !p.endowmentDate) f.push({t:"Record the endowment date",c:"b-warn"});
   }
-  if(p.rotationStatus==="Currently Rotating" && p.rotationEnd){
-    const ds=daysSince(p.rotationEnd); if(ds!==null && ds>0) f.push({t:"Rotation ended — rotate next group",c:"b-info"});
-  }
   return f;
+}
+/* Rotation is tracked per group: a group is due when anyone in it is still "Currently Rotating"
+   and the rotation end date has passed. Counted once per group, not once per person. */
+function rotKey(p){ return p.fhGroup||("__"+p.id); }
+function rotEnded(p){ if(p.rotationStatus!=="Currently Rotating"||!p.rotationEnd) return false; const ds=daysSince(p.rotationEnd); return ds!==null && ds>=1; }
+function groupsDue(){ const s=new Set(); data.forEach(function(p){ if(rotEnded(p)) s.add(rotKey(p)); }); return s; }
+function hasActivity(p){
+  return (p.prepStatus&&p.prepStatus!=="Not Enrolled")||(p.endowmentStatus&&p.endowmentStatus!=="Not Endowed")||
+    (p.submitting&&p.submitting!=="No")||(p.indexing&&p.indexing!=="No")||genNum(p)>0||(parseInt(p.namesReserved,10)||0)>0||
+    !!p.fhGroup||!!p.planGoal||(p.consultant&&p.consultant!=="No");
 }
 
 /* ===================== DASHBOARD ===================== */
@@ -637,18 +697,20 @@ function renderDash(){
   const temple=[
     ["Endowment Date Set",cnt(function(p){return isIndiv(p)&&p.endowmentStatus==="Date Set";}),"info","endowSet"],
     ["Endowed",cnt(function(p){return isIndiv(p)&&p.endowmentStatus==="Endowed";}),"ok","endowed"],
-    ["Recommend in Progress",cnt(function(p){return isIndiv(p)&&p.endowmentStatus==="Recommend in Progress";}),"","endowNeed"],
-    ["Prep Done — No Endowment Set",cnt(function(p){return isIndiv(p)&&prepDone(p)&&p.endowmentStatus!=="Endowed"&&p.endowmentStatus!=="Date Set";}),"alert","endowNeed"]
+    ["Recommend in Progress",cnt(function(p){return isIndiv(p)&&p.endowmentStatus==="Recommend in Progress";}),"","endowRec"],
+    ["Prep Done — Endowment Not Started",cnt(needsEndow),"alert","endowNeed"]
   ];
+  const g6i=cnt(function(p){return isIndiv(p)&&genNum(p)>=GEN_GOAL;}), g6h=cnt(function(p){return isHouse(p)&&genNum(p)>=GEN_GOAL;});
   const fh=[
     ["Actively Submitting Names",cnt(function(p){return isIndiv(p)&&p.submitting==="Active";}),"ok","submitting"],
     ["Actively Indexing",cnt(function(p){return isIndiv(p)&&p.indexing==="Active";}),"ok","indexing"],
-    ["At "+GEN_GOAL+"+ Generations",cnt(function(p){return genNum(p)>=GEN_GOAL;}),"info","gen6"],
-    ["Names Reserved for Temple",sum(function(p){return isIndiv(p)?(parseInt(p.namesReserved,10)||0):0;}),"","all"]
+    ["At "+GEN_GOAL+"+ Generations ("+g6i+" member"+(g6i===1?"":"s")+" · "+g6h+" household"+(g6h===1?"":"s")+")",g6i+g6h,"info","gen6"],
+    ["Names Reserved for Temple",sum(function(p){return isIndiv(p)?(parseInt(p.namesReserved,10)||0):0;}),"","names"]
   ];
   const flags=[
     ["Currently Rotating (FH)",cnt(function(p){return p.rotationStatus==="Currently Rotating";}),"info","rotNow"],
     ["Upcoming Rotation",cnt(function(p){return p.rotationStatus==="Upcoming";}),"","rotNext"],
+    ["Groups Due to Rotate",groupsDue().size,"alert","rotDue"],
     ["Prep Class Lapsed",cnt(prepLapsed),"alert","prepLapsed"],
     ["Members Flagged",cnt(function(p){return computeFlags(p).length>0;}),"alert","flagged"]
   ];
@@ -661,7 +723,7 @@ $("view-dash").addEventListener("click", function(e){
   if(!card) return;
   gotoView("members");
   const f=card.dataset.filter;
-  const INDIV_FILTERS=["prepNow","prepNext","prepDone","prepLapsed","endowSet","endowed","endowNeed","submitting","indexing"];
+  const INDIV_FILTERS=["prepNow","prepNext","prepDone","prepLapsed","endowSet","endowed","endowRec","endowNeed","submitting","indexing","names","flagged"];
   if(f==="indiv"){ $("typeFilter").value="Individual"; $("filter").value="all"; }
   else if(f==="house"){ $("typeFilter").value="Household"; $("filter").value="all"; }
   else { $("typeFilter").value=(INDIV_FILTERS.indexOf(f)>=0?"Individual":"all"); $("filter").value=f; }
@@ -683,7 +745,10 @@ function passesFilter(p,f){
     case "prepLapsed": return prepLapsed(p);
     case "endowSet": return p.endowmentStatus==="Date Set";
     case "endowed": return p.endowmentStatus==="Endowed";
-    case "endowNeed": return prepDone(p)&&p.endowmentStatus!=="Endowed";
+    case "endowRec": return p.endowmentStatus==="Recommend in Progress";
+    case "endowNeed": return needsEndow(p);
+    case "names": return (parseInt(p.namesReserved,10)||0)>0;
+    case "rotDue": return groupsDue().has(rotKey(p));
     case "submitting": return p.submitting==="Active";
     case "indexing": return p.indexing==="Active";
     case "gen6": return genNum(p)>=GEN_GOAL;
@@ -728,7 +793,7 @@ $("filter").addEventListener("change", renderMembers);
 $("typeFilter").addEventListener("change", renderMembers);
 
 /* ===================== SHARED HELPERS ===================== */
-function fmtDate(s){ const d=new Date(s); if(isNaN(d)) return s; return d.toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}); }
+function fmtDate(s){ if(!s) return ""; const d=parseD(s); if(isNaN(d)) return s; return d.toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}); }
 function statusBadge(s){ const m={"Completed":"b-ok","In progress":"b-info","Not started":"b-grey"}; return '<span class="badge '+(m[s]||"b-grey")+'">'+(esc(s)||"—")+'</span>'; }
 function barChart(title,rows){
   const max=Math.max(1,Math.max.apply(null,rows.map(function(r){return r.value;})));
@@ -769,7 +834,7 @@ function renderClasses(){
   const dnc=data.filter(function(p){ return isIndiv(p)&&p.prepStatus==="Did Not Complete"; });
   const endowSet=data.filter(function(p){ return isIndiv(p)&&p.endowmentStatus==="Date Set"; }).sort(function(a,b){ return (a.endowmentDate||"").localeCompare(b.endowmentDate||""); });
 
-  $("classesHeader").innerHTML='<b>Temple Preparation — Class Overview</b><br>Generated '+fmtDate(new Date().toISOString())+
+  $("classesHeader").innerHTML='<b>Temple Preparation — Class Overview</b><br>Generated '+fmtDate(todayStr())+
     ' · '+now.length+' in class now · '+next.length+' lined up for the next class · '+done.length+' completed.';
 
   const byCohort={};
@@ -783,7 +848,7 @@ function renderClasses(){
 
   html+='<div class="sectlabel">In Class Now</div>';
   const cohKeys=Object.keys(byCohort).sort();
-  if(cohKeys.length) cohKeys.forEach(function(k){ html+=cohortGroup(k,byCohort[k]); });
+  if(cohKeys.length) cohKeys.forEach(function(k){ html+=cohortGroup(esc(k),byCohort[k]); });
   else html+='<div class="rv-empty" style="margin-bottom:20px">No one is currently enrolled.</div>';
 
   html+='<div class="sectlabel">Next Class — Lined Up</div>'+cohortGroup("Upcoming — Next Class",next);
@@ -817,8 +882,8 @@ function renderFh(){
   const gen6=cnt(function(p){return genNum(p)>=GEN_GOAL;});
   const namesTot=sum(function(p){return isIndiv(p)?(parseInt(p.namesReserved,10)||0):0;});
 
-  $("fhHeader").innerHTML='<b>Family History &amp; Indexing — Overview</b><br>Generated '+fmtDate(new Date().toISOString())+
-    ' · '+subActive+' actively submitting names · '+idxActive+' actively indexing · '+gen6+' families at '+GEN_GOAL+'+ generations.';
+  $("fhHeader").innerHTML='<b>Family History &amp; Indexing — Overview</b><br>Generated '+fmtDate(todayStr())+
+    ' · '+subActive+' actively submitting names · '+idxActive+' actively indexing · '+gen6+' records (members and households) at '+GEN_GOAL+'+ generations.';
 
   let html='<div class="rv-stats">'+
     '<div class="rv-stat fh"><div class="n">'+subActive+'</div><div class="l">Actively submitting names</div></div>'+
@@ -844,7 +909,7 @@ function renderFh(){
     {label:"None / unknown",value:cnt(function(p){return genNum(p)===0;}),color:C.grey}
   ];
   html+='<div class="charts">'+barChart("Submitting Names",subRows)+barChart("Indexing",idxRows)+'</div>';
-  html+='<div class="charts">'+barChart("Pedigree Depth (generations documented)",genRows)+
+  html+='<div class="charts">'+barChart("Pedigree Depth (members &amp; households)",genRows)+
     barChart("Family History Rotation",[
       {label:"Currently rotating",value:cnt(function(p){return p.rotationStatus==="Currently Rotating";}),color:C.ok},
       {label:"Upcoming",value:cnt(function(p){return p.rotationStatus==="Upcoming";}),color:C.info},
@@ -856,6 +921,7 @@ function renderFh(){
   const grouped={};
   data.forEach(function(p){ if(p.fhGroup){ (grouped[p.fhGroup]=grouped[p.fhGroup]||[]).push(p); } });
   const gKeys=Object.keys(grouped).sort();
+  const due=groupsDue();
   if(gKeys.length){
     gKeys.forEach(function(g){
       const members=grouped[g];
@@ -864,7 +930,8 @@ function renderFh(){
       const anyRot=members.find(function(m){return m.rotationStatus==="Currently Rotating";});
       const meta=anyRot?("rotating now"+(anyRot.rotationEnd?" · through "+fmtDate(anyRot.rotationEnd):"")):(statuses.indexOf("Upcoming")>=0?"upcoming":"");
       html+='<div class="rv-group"><h3 class="cohorthead"><span>'+esc(g)+' ('+members.length+')</span>'+
-        (lead?'<span class="meta">led by '+esc(lead.name||"—")+'</span>':'')+(meta?'<span class="meta">· '+meta+'</span>':'')+'</h3>'+
+        (lead?'<span class="meta">led by '+esc(lead.name||"—")+'</span>':'')+(meta?'<span class="meta">· '+meta+'</span>':'')+
+        (due.has(g)?'<span class="due">Rotation ended — rotate next group</span>':'')+'</h3>'+
         members.map(function(p){
           const det=[];
           if(p.rotationStatus&&p.rotationStatus!=="Not Scheduled") det.push(p.rotationStatus);
@@ -934,11 +1001,12 @@ function priorityGroup(title,arr,detailFn){
 function renderReview(){
   const mode=($("reviewFilter")||{}).value||"all";
   const flagged=data.filter(function(p){ return computeFlags(p).length>0; });
-  const onTrack=data.filter(function(p){ return computeFlags(p).length===0; });
+  const onTrack=data.filter(function(p){ return isIndiv(p)&&computeFlags(p).length===0&&hasActivity(p); });
+  const noActivity=data.filter(function(p){ return isIndiv(p)&&computeFlags(p).length===0&&!hasActivity(p); });
   const nowArr=data.filter(function(p){return isIndiv(p)&&inPrepNow(p);}), nextArr=data.filter(function(p){return isIndiv(p)&&p.prepStatus==="Upcoming — Next Class";});
-  const endowNeed=data.filter(function(p){ return isIndiv(p)&&prepDone(p)&&p.endowmentStatus!=="Endowed"&&p.endowmentStatus!=="Date Set"; });
+  const endowNeed=data.filter(needsEndow);
 
-  $("reviewHeader").innerHTML='<b>Temple &amp; Family History — Ward Council Review</b><br>Generated '+fmtDate(new Date().toISOString())+
+  $("reviewHeader").innerHTML='<b>Temple &amp; Family History — Ward Council Review</b><br>Generated '+fmtDate(todayStr())+
     ' · '+cnt(isIndiv)+' members on record · '+flagged.length+' needing follow-up.';
 
   if(!data.length){ $("reviewBody").innerHTML='<div class="rv-empty">No members entered yet.</div>'; return; }
@@ -981,13 +1049,17 @@ function renderReview(){
 
   if(flagged.length) html+='<div class="rv-group"><h3>Needs Follow-Up ('+flagged.length+')</h3>'+flagged.map(reviewCard).join("")+'</div>';
   else html+='<div class="rv-group"><h3>Needs Follow-Up (0)</h3><div class="rv-empty">No outstanding follow-ups. Everyone is accounted for.</div></div>';
-  if(mode==="all") html+='<div class="rv-group"><h3>On Track ('+onTrack.length+')</h3>'+(onTrack.length?onTrack.map(reviewCard).join(""):'<div class="rv-empty">None.</div>')+'</div>';
+  if(mode==="all"){
+    html+='<div class="rv-group"><h3>On Track ('+onTrack.length+')</h3>'+(onTrack.length?onTrack.map(reviewCard).join(""):'<div class="rv-empty">None.</div>')+'</div>';
+    if(noActivity.length) html+='<div class="rv-group"><h3>No Activity Recorded Yet ('+noActivity.length+')</h3><div class="rv-chips">'+
+      noActivity.map(function(p){ return '<span class="rv-chip" data-id="'+esc(p.id)+'">'+esc(p.name||"—")+'</span>'; }).join("")+'</div></div>';
+  }
 
   $("reviewBody").innerHTML=html;
 }
 $("reviewFilter").addEventListener("change", renderReview);
 $("printBtn").addEventListener("click", function(){ window.print(); });
-$("view-review").addEventListener("click", function(e){ const card=e.target.closest(".rv-card[data-id]"); if(card) openModal(card.dataset.id); });
+$("view-review").addEventListener("click", function(e){ const card=e.target.closest(".rv-card[data-id],.rv-chip[data-id]"); if(card) openModal(card.dataset.id); });
 
 /* ===================== GUIDED MODAL ===================== */
 const overlay=$("overlay"), modalBody=$("modalBody");
@@ -1058,9 +1130,9 @@ function buildModal(p){
 
     '<div class="flagpanel"><div class="ttl">Action Items &amp; Flags</div><div id="flagPanel"></div></div>';
   ["m_prepStatus","m_endowmentStatus","m_rotationStatus","m_planStatus"].forEach(function(id){ const el=$(id); if(el) el.addEventListener("change", updateConditionals); });
-  modalBody.addEventListener("input", updateFlagsLive);
   updateConditionals();
 }
+modalBody.addEventListener("input", updateFlagsLive); // attached once, not on every open
 function show(id,on){ const el=$(id); if(el) el.classList.toggle("hidden",!on); }
 function mval(id){ const el=$(id); return el?el.value.trim():""; }
 function updateConditionals(){
@@ -1072,9 +1144,17 @@ function updateConditionals(){
   const pls=mval("m_planStatus"); show("condDone", pls==="Completed");
   updateFlagsLive();
 }
-function collectModal(){
+/* Fields that contradict the status once their section is hidden are cleared on save
+   (e.g. a completion date for someone no longer "Completed"). Class start / last-attended
+   dates are kept as history. */
+const CLEAR_WHEN_HIDDEN=["prepCompleted","endowmentDate","endowmentTemple","planDone","rotationStart","rotationEnd"];
+function collectModal(forSave){
   const rec={};
-  modalBody.querySelectorAll("[data-k]").forEach(function(el){ const block=el.closest(".cond"); if(block&&block.classList.contains("hidden")) return; rec[el.dataset.k]=el.value.trim(); });
+  modalBody.querySelectorAll("[data-k]").forEach(function(el){
+    const block=el.closest(".cond"), k=el.dataset.k;
+    if(block&&block.classList.contains("hidden")){ if(forSave && CLEAR_WHEN_HIDDEN.indexOf(k)>=0) rec[k]=""; return; }
+    rec[k]=el.value.trim();
+  });
   return rec;
 }
 function updateFlagsLive(){
@@ -1083,10 +1163,11 @@ function updateFlagsLive(){
 }
 function openModal(id){
   const p=id?data.find(function(x){return x.id===id;}):{};
-  editingId=id||null; $("modalTitle").textContent=id?"Edit Member":"Add Member";
+  editingId=id||null; editingOrig=Object.assign({},p||{}); $("modalTitle").textContent=id?"Edit Member":"Add Member";
   $("deleteBtn").style.visibility=id?"visible":"hidden"; buildModal(p||{}); overlay.classList.add("show");
 }
-function closeModal(){ overlay.classList.remove("show"); editingId=null; }
+let editingOrig={};
+function closeModal(){ overlay.classList.remove("show"); editingId=null; editingOrig={}; }
 $("addBtn").addEventListener("click", function(){ openModal(null); });
 $("closeModal").addEventListener("click", closeModal);
 $("cancelBtn").addEventListener("click", closeModal);
@@ -1157,7 +1238,7 @@ function batchAssignWrite(ids, household){
   const jobs=[];
   for(let i=0;i<ids.length;i+=450){
     const chunk=ids.slice(i,i+450), batch=writeBatch(db);
-    chunk.forEach(function(id){ batch.set(doc(db,COL,id),{household:household,updated:new Date().toISOString().slice(0,10)},{merge:true}); });
+    chunk.forEach(function(id){ batch.set(doc(db,COL,id),{household:household,updated:todayStr()},{merge:true}); });
     jobs.push(batch.commit());
   }
   return Promise.all(jobs);
@@ -1179,24 +1260,59 @@ $("batchApply").addEventListener("click", function(){
   }).finally(function(){ $("batchApply").disabled=false; });
 });
 
+/* ----- automatic History entries -----
+   Each automatic milestone has a fixed id per member, so changing a date updates the
+   entry instead of adding a duplicate, and undoing a status removes it. */
+function autoId(memberId,key){ return "a_"+memberId+"_"+String(key).replace(/[^A-Za-z0-9]+/g,"-"); }
+function syncAutoLedger(full,prev){
+  const id=full.id, name=full.name, jobs=[];
+  function legacyDup(milestone,date){ return ledger.some(function(e){ return !e.auto && e.memberId===id && e.date===date && (e.milestone||"")===milestone; }); }
+  function setAuto(key,on,milestone,date,detail){
+    const lid=autoId(id,key), existing=ledger.find(function(e){return e.id===lid;});
+    if(on && date){
+      if(!existing && legacyDup(milestone,date)) return;
+      if(existing && existing.date===date && (existing.detail||"")===(detail||"") && existing.name===name) return;
+      jobs.push(writeLedger({id:lid,memberId:id,name:name,milestone:milestone,detail:detail||"",date:date,auto:true,by:"",ts:Date.now()}));
+    } else if(!on && existing){ jobs.push(removeLedger(lid)); }
+  }
+  setAuto("prep", full.prepStatus==="Completed", "Completed Temple Prep Class", full.prepCompleted, full.cohort||"");
+  setAuto("endow", full.endowmentStatus==="Endowed", "Endowment", full.endowmentDate, full.endowmentTemple||"");
+  const pq=(full.planQuarter&&full.planQuarter!=="Unset")?full.planQuarter:quarterOf(full.planDone);
+  if(pq){
+    if(full.planStatus==="Completed" && full.planDone && full.planGoal && legacyDup(full.planGoal,full.planDone)){}
+    else setAuto("plan "+pq, full.planStatus==="Completed"&&!!full.planGoal, "Quarter Goal Completed", full.planDone, full.planGoal||"");
+  }
+  const g6=autoId(id,"gen6"), g6e=ledger.find(function(e){return e.id===g6;});
+  if(genNum(full)>=GEN_GOAL){ if(!g6e && genNum(prev)<GEN_GOAL) setAuto("gen6",true,"Reached 6 Generations",todayStr(),genNum(full)+" generations"); }
+  else if(g6e) setAuto("gen6",false);
+  if(full.fhGroup||prev.fhGroup){
+    const done=full.rotationStatus==="Completed";
+    setAuto("rot "+(full.fhGroup||prev.fhGroup), done, "Completed FH Rotation", full.rotationEnd||(done&&prev.rotationStatus!=="Completed"?todayStr():""), full.fhGroup||"");
+  }
+  // keep the name on every history entry current after a rename
+  if(prev.name && prev.name!==name){
+    ledger.forEach(function(e){ if(e.memberId===id && e.id && e.name!==name) jobs.push(setDoc(doc(db,LEDGER,e.id),{name:name},{merge:true})); });
+  }
+  return Promise.all(jobs);
+}
+
 $("saveBtn").addEventListener("click", function(){
-  const rec=collectModal();
+  const rec=collectModal(true);
   if(!rec.name){ alert("Please enter a name."); return; }
-  rec.updated=new Date().toISOString().slice(0,10);
-  rec.id=editingId||("m"+Date.now()+Math.floor(Math.random()*1000));
+  const orig=editingOrig||{}, isNew=!editingId;
+  if(!isNew && !data.find(function(x){return x.id===editingId;}) && !confirm("Someone else removed this member while you were editing. Save it back?")) return;
+  const id=editingId||("m"+Date.now()+Math.floor(Math.random()*1000));
+  // Only send what changed, so two people editing different fields don't overwrite each other.
+  let patch={};
+  if(isNew) patch=rec;
+  else Object.keys(rec).forEach(function(k){ if((rec[k]||"")!==String(orig[k]==null?"":orig[k])) patch[k]=rec[k]; });
+  if(!isNew && !Object.keys(patch).length){ closeModal(); return; }
+  patch.id=id; patch.updated=todayStr();
+  const full=Object.assign({},orig,rec,{id:id});
   $("saveBtn").disabled=true;
-  writeMember(rec).then(function(){
-    function logOnce(milestone,date){
-      if(!date) return; const dup=ledger.some(function(e){ return e.memberId===rec.id && e.date===date && (e.milestone||"")===milestone; });
-      if(!dup) writeLedger({memberId:rec.id,name:rec.name,milestone:milestone,date:date,by:"",ts:Date.now()});
-    }
-    if(rec.prepStatus==="Completed" && rec.prepCompleted) logOnce("Completed Temple Prep Class",rec.prepCompleted);
-    if(rec.endowmentStatus==="Endowed" && rec.endowmentDate) logOnce("Endowment",rec.endowmentDate);
-    if(rec.planStatus==="Completed" && rec.planDone && rec.planGoal){
-      const dup=ledger.some(function(e){ return e.memberId===rec.id && e.date===rec.planDone && (e.milestone||"")===rec.planGoal; });
-      if(!dup) writeLedger({memberId:rec.id,name:rec.name,milestone:rec.planGoal,date:rec.planDone,by:"",ts:Date.now()});
-    }
+  writeMember(patch).then(function(){
     closeModal();
+    return syncAutoLedger(full,orig).catch(function(e){ alert("Saved, but the History entry could not be recorded: "+(e.code||e.message)); });
   }).catch(function(e){ alert("Save failed: "+(e.code||e.message)); }).finally(function(){ $("saveBtn").disabled=false; });
 });
 $("deleteBtn").addEventListener("click", function(){
@@ -1258,18 +1374,36 @@ $("batchList").addEventListener("click", function(e){
 /* ----- backup ----- */
 $("exportBtn").addEventListener("click", function(){
   const blob=new Blob([JSON.stringify({exported:new Date().toISOString(),members:data,ledger:ledger},null,2)],{type:"application/json"});
-  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="temple-fh-backup-"+new Date().toISOString().slice(0,10)+".json"; a.click(); URL.revokeObjectURL(a.href);
-  const m=$("ioMsg"); m.className="smsg ok"; m.textContent="Backup downloaded.";
+  downloadBlob(blob,"temple-fh-backup-"+todayStr()+".json");
+  const m=$("ioMsg"); m.className="smsg ok"; m.textContent="Backup downloaded ("+data.length+" members, "+ledger.length+" history entries).";
 });
+function downloadBlob(blob,name){
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000); // revoking immediately can cancel the download on iPhone
+}
+async function batchWrite(col,arr){
+  for(let i=0;i<arr.length;i+=450){
+    const batch=writeBatch(db);
+    arr.slice(i,i+450).forEach(function(o){ batch.set(doc(db,col,o.id),o,{merge:true}); });
+    await batch.commit();
+  }
+}
 $("importBtn").addEventListener("click", function(){ $("importFile").click(); });
 $("importFile").addEventListener("change", function(e){
   const file=e.target.files[0]; if(!file) return; const r=new FileReader();
   r.onload=function(){
     try{
       const obj=JSON.parse(r.result); const arr=Array.isArray(obj)?obj:obj.members; if(!Array.isArray(arr)) throw new Error("bad");
-      const m=$("ioMsg"); m.className="smsg"; m.textContent="Importing "+arr.length+"…";
-      const jobs=arr.map(function(p){ if(!p.id) p.id="m"+Date.now()+Math.floor(Math.random()*100000); return writeMember(p); });
-      Promise.all(jobs).then(function(){ m.className="smsg ok"; m.textContent="Imported "+arr.length+" members into the cloud."; }).catch(function(err){ m.className="smsg err"; m.textContent="Some records failed: "+(err.code||err.message); });
+      const led=(!Array.isArray(obj)&&Array.isArray(obj.ledger))?obj.ledger:[];
+      const m=$("ioMsg");
+      if(!confirm("Restore "+arr.length+" members"+(led.length?" and "+led.length+" history entries":"")+" from this backup? Matching records are overwritten with the backup's values.")) return;
+      m.className="smsg"; m.textContent="Restoring…";
+      arr.forEach(function(p,i){ if(!p.id) p.id="m"+Date.now()+"_"+i; });
+      led.forEach(function(e,i){ if(!e.id) e.id="l"+Date.now()+"_"+i; });
+      batchWrite(COL,arr).then(function(){ return batchWrite(LEDGER,led); })
+        .then(function(){ m.className="smsg ok"; m.textContent="Restored "+arr.length+" members"+(led.length?" and "+led.length+" history entries":"")+"."; })
+        .catch(function(err){ m.className="smsg err"; m.textContent="Restore stopped partway: "+(err.code||err.message)+". Run it again; it is safe to repeat."; });
     }catch(err){ const m2=$("ioMsg"); m2.className="smsg err"; m2.textContent="Could not read that file."; }
   };
   r.readAsText(file); e.target.value="";
@@ -1277,19 +1411,48 @@ $("importFile").addEventListener("change", function(e){
 
 /* ===================== CSV BULK IMPORT ===================== */
 let csvRows=null, csvHeaders=null, csvMap={};
+/* Column names recognized on import. Deliberately narrow: generic words like "Calling",
+   "Group", "Number" or "Names" are NOT matched, so LCR exports don't fill the wrong fields. */
 const HEADER_HINTS={
-  name:["name","full name","fullname","member","member name","individual","preferred name"],
-  household:["household","household name","family","house","home"],
-  phone:["phone","phone number","mobile","cell","cell phone","number","individual phone"],
-  prepStatus:["prep status","prep class","temple prep","prep"],
+  name:["name","full name","fullname","member","member name","individual","individual name","preferred name","name (preferred)"],
+  household:["household","household name","family","family name","house","home"],
+  phone:["phone","phone number","mobile","mobile phone","cell","cell phone","individual phone","household phone"],
+  prepStatus:["prep status","prep class","prep class status","temple prep","temple prep status","prep"],
   endowmentStatus:["endowment status","endowment","endowed"],
-  submitting:["submitting","submitting names","names"],
+  submitting:["submitting","submitting names","submitting family names"],
   indexing:["indexing"],
   generations:["generations","generations documented","pedigree","gens"],
-  fhGroup:["fh group","group","rotation group","family history group"],
-  consultant:["role","temple role","consultant","calling"],
+  fhGroup:["fh group","rotation group","family history group"],
+  consultant:["role","temple role","temple & fh role","temple and fh role","consultant"],
   notes:["notes","note","comments","comment"]
 };
+/* Status values are matched without regard to case, with common shorthand mapped to the
+   tracker's own choices. Anything unrecognized is kept in Notes instead of a status field,
+   so it never skews the counts. */
+const VALUE_SYNONYMS={
+  prepStatus:{"enrolled":"Currently Enrolled","in class":"Currently Enrolled","current":"Currently Enrolled","currently attending":"Attending",
+    "upcoming":"Upcoming — Next Class","next class":"Upcoming — Next Class","upcoming - next class":"Upcoming — Next Class","next":"Upcoming — Next Class",
+    "complete":"Completed","done":"Completed","finished":"Completed","yes":"Completed","no":"Not Enrolled","none":"Not Enrolled","not started":"Not Enrolled",
+    "dnc":"Did Not Complete","dropped":"Did Not Complete","incomplete":"Did Not Complete"},
+  endowmentStatus:{"yes":"Endowed","y":"Endowed","true":"Endowed","x":"Endowed","no":"Not Endowed","n":"Not Endowed","false":"Not Endowed",
+    "scheduled":"Date Set","date":"Date Set","recommend":"Recommend in Progress","in progress":"Recommend in Progress"},
+  participation:{"yes":"Active","y":"Active","true":"Active","x":"Active","sometimes":"Occasionally","occasional":"Occasionally","some":"Occasionally",
+    "no":"No","n":"No","false":"No","none":"No","not yet":"No"},
+  consultant:{"temple and family history consultant":"Temple & FH Consultant","temple & family history consultant":"Temple & FH Consultant",
+    "fh consultant":"Temple & FH Consultant","consultant":"Temple & FH Consultant","leader":"FH Group Leader","group leader":"FH Group Leader",
+    "fh leader":"FH Group Leader","no":"No","none":"No","n":"No"}
+};
+const FIELD_LABEL={prepStatus:"Prep Status",endowmentStatus:"Endowment Status",submitting:"Submitting Names",indexing:"Indexing",consultant:"Role",generations:"Generations"};
+function normValue(k,v){
+  const optKey=(k==="submitting"||k==="indexing")?"participation":k;
+  if(k==="generations"){ const n=parseInt(v,10); return isNaN(n)?{bad:true}:{v:String(n)}; }
+  const list=OPTS[optKey]; if(!list) return {v:v};
+  const low=v.toLowerCase().replace(/\s+/g," ").trim();
+  const hit=list.find(function(o){ return o.toLowerCase()===low; });
+  if(hit) return {v:hit};
+  const syn=(VALUE_SYNONYMS[optKey]||{})[low];
+  return syn?{v:syn}:{bad:true};
+}
 function parseCSV(text){
   text=text.replace(/^\uFEFF/,"");
   const rows=[]; let row=[], cur="", q=false;
@@ -1314,13 +1477,18 @@ function detectMap(headers){
     const n=normH(h);
     for(const key in HEADER_HINTS){ if(map[key]!==undefined) continue; if(HEADER_HINTS[key].indexOf(n)>=0){ map[key]=i; break; } }
   });
+  // Fallback: any column with "name" in it (but not household/family/group) is the Name column.
+  if(map.name===undefined){
+    headers.forEach(function(h,i){ const n=normH(h); if(map.name===undefined && /\bname\b/.test(n) && !/household|family|group|spouse|parent|father|mother|head/.test(n)) map.name=i; });
+  }
   return map;
 }
+let csvUnmatched=0;
 function buildCsvRecords(){
   if(!csvRows) return [];
   const flip=$("csvFlip").checked, skip=$("csvSkip").checked;
   const existing=new Set(data.map(function(p){ return (p.name||"").trim().toLowerCase(); }));
-  const out=[], seen=new Set();
+  const out=[], seen=new Set(); csvUnmatched=0;
   csvRows.forEach(function(r,idx){
     let name=((csvMap.name!=null)?r[csvMap.name]:r[0])||"";
     name=String(name).trim();
@@ -1329,10 +1497,14 @@ function buildCsvRecords(){
     const key=name.toLowerCase();
     if(skip && existing.has(key)) return;
     if(seen.has(key)) return; seen.add(key);
-    const rec={ id:"m"+Date.now()+"_"+idx, name:name, updated:new Date().toISOString().slice(0,10) };
+    const rec={ id:"m"+Date.now()+"_"+idx, name:name, updated:todayStr() }, unknown=[];
     ["household","phone","prepStatus","endowmentStatus","submitting","indexing","generations","fhGroup","consultant","notes"].forEach(function(k){
-      if(csvMap[k]!=null && r[csvMap[k]]!=null){ const v=String(r[csvMap[k]]).trim(); if(v) rec[k]=v; }
+      if(csvMap[k]==null || r[csvMap[k]]==null) return;
+      const v=String(r[csvMap[k]]).trim(); if(!v) return;
+      if(FIELD_LABEL[k]){ const nv=normValue(k,v); if(nv.bad){ unknown.push(FIELD_LABEL[k]+": "+v); csvUnmatched++; } else rec[k]=nv.v; }
+      else rec[k]=v;
     });
+    if(unknown.length) rec.notes=((rec.notes?rec.notes+" · ":"")+"[From import] "+unknown.join("; "));
     out.push(rec);
   });
   return out;
@@ -1348,6 +1520,7 @@ function renderCsvPreview(){
   prev.innerHTML='Detected <b>'+csvRows.length+'</b> rows. Columns: '+colDesc+
     '.<br>Ready to import <b style="color:var(--ink)">'+recs.length+'</b> member'+(recs.length===1?'':'s')+
     (recs.length<csvRows.length?' <span style="color:#9aa0ad">('+(csvRows.length-recs.length)+' skipped as duplicates/blank)</span>':'')+
+    (csvUnmatched?'<br><span style="color:var(--warn)">'+csvUnmatched+' status value'+(csvUnmatched===1?'':'s')+' didn\'t match the tracker\'s choices. They\'ll be saved in Notes so you can set them by hand.</span>':'')+
     (sample?'<br><span style="color:#9aa0ad">Preview:</span><br>'+sample+(recs.length>5?'<br>…':''):'');
 }
 $("csvPick").addEventListener("click", function(){ $("csvFile").click(); });
@@ -1357,9 +1530,9 @@ $("csvFile").addEventListener("change", function(e){
     try{
       const rows=parseCSV(r.result);
       if(!rows.length){ msg.className="smsg err"; msg.textContent="That file looks empty."; return; }
-      const first=rows[0].map(normH);
-      const looksHeader=first.some(function(c){ return ["name","full name","fullname","member","member name","household","phone"].indexOf(c)>=0; });
-      if(looksHeader){ csvHeaders=rows[0]; csvRows=rows.slice(1); csvMap=detectMap(csvHeaders); if(csvMap.name==null) csvMap.name=0; }
+      const firstMap=detectMap(rows[0]);
+      const looksHeader=Object.keys(firstMap).length>0;
+      if(looksHeader){ csvHeaders=rows[0]; csvRows=rows.slice(1); csvMap=firstMap; if(csvMap.name==null) csvMap.name=0; }
       else { csvHeaders=null; csvRows=rows; csvMap={name:0}; }
       msg.textContent=""; $("csvOpts").style.display="block"; renderCsvPreview();
     }catch(err){ msg.className="smsg err"; msg.textContent="Could not read that CSV."; }
@@ -1395,7 +1568,7 @@ $("csvTemplate").addEventListener("click", function(){
   const ex1='"Fifita, Sione","Fifita Family","801-555-0100","Currently Enrolled","Recommend in Progress","Active","Occasionally","4","Group 1","Temple & FH Consultant","Example individual — delete before importing"';
   const ex2='"Mary Tupou","Tupou Family","","Not Enrolled","Not Endowed","No","No","2","","",""';
   const blob=new Blob([headers+"\n"+ex1+"\n"+ex2+"\n"],{type:"text/csv"});
-  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="temple-fh-import-template.csv"; a.click(); URL.revokeObjectURL(a.href);
+  downloadBlob(blob,"temple-fh-import-template.csv");
   const m=$("csvMsg"); m.className="smsg ok"; m.textContent="Template downloaded. Fill it in, save as CSV, then Choose CSV file and pick Individuals or Households.";
 });
 
@@ -1405,14 +1578,14 @@ function renderHistory(){
   if(lb){ const cur=lb.value; lb.innerHTML='<option value="">— choose member —</option>'+data.map(function(p){return '<option value="'+esc(p.id)+'">'+esc(p.name||"(unnamed)")+'</option>';}).join(""); if(cur) lb.value=cur; }
   const lm=$("logMilestone");
   if(lm && !lm.dataset.filled){ lm.innerHTML='<option value="">— milestone —</option>'+MILESTONES.map(function(m){return '<option>'+m+'</option>';}).join(""); lm.dataset.filled="1"; }
-  const ld=$("logDate"); if(ld && !ld.value) ld.value=new Date().toISOString().slice(0,10);
+  const ld=$("logDate"); if(ld && !ld.value) ld.value=todayStr();
 
   $("historyHeader").innerHTML='<b>Temple &amp; Family History — Milestone History</b><br>'+ledger.length+' milestone'+(ledger.length===1?'':'s')+' recorded.';
   if(!ledger.length){ $("historyBody").innerHTML='<div class="rv-empty">No history yet. Log a milestone above, or mark a prep class “Completed,” an endowment “Endowed,” or a Quarter Plan goal “Completed” and it records here automatically.</div>'; return; }
 
   const byQ={}; ledger.forEach(function(e){ const q=quarterOf(e.date); if(q) byQ[q]=(byQ[q]||0)+1; });
   const qRows=Object.keys(byQ).sort(function(a,b){return qIdx(a)-qIdx(b);}).slice(-8).map(function(q){return {label:q,value:byQ[q],color:C.gold};});
-  const byT={}; ledger.forEach(function(e){ const m=e.milestone||"Other"; byT[m]=(byT[m]||0)+1; });
+  const byT={}; ledger.forEach(function(e){ const m=msType(e); byT[m]=(byT[m]||0)+1; });
   const tRows=Object.keys(byT).sort(function(a,b){return byT[b]-byT[a];}).map(function(m){return {label:m,value:byT[m],color:C.info};});
 
   let html='<div class="charts">'+barChart("Milestones by Quarter", qRows.length?qRows:[{label:"—",value:0,color:C.gold}])+barChart("By Milestone Type", tRows.length?tRows:[{label:"—",value:0,color:C.info}])+'</div>';
@@ -1420,7 +1593,8 @@ function renderHistory(){
   html+='<div class="rv-group"><h3>Logged Milestones ('+ledger.length+')</h3>'+entries.map(function(e){
     return '<div class="rv-card"><button class="logdel no-print" data-del="'+esc(e.id)+'" title="Remove">&times;</button>'+
       '<div class="rv-name">'+esc(e.name||"—")+' <span style="font-weight:400;color:#6d7180">· '+esc(fmtDate(e.date))+'</span></div>'+
-      '<div class="rv-text">'+esc(e.milestone||"")+'</div></div>';
+      '<div class="rv-text">'+esc(msType(e))+(e.auto?' <span class="badge b-grey">auto</span>':'')+'</div>'+
+      (msDetail(e)?'<div class="rv-detail">'+esc(msDetail(e))+'</div>':'')+'</div>';
   }).join("")+'</div>';
   $("historyBody").innerHTML=html;
 }
