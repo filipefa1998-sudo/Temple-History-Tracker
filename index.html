@@ -105,7 +105,8 @@
   .umeta{font-size:12px;color:var(--muted);margin-top:2px}
   .people{margin-top:10px;display:flex;flex-direction:column;gap:6px}
   .prow{display:flex;align-items:center;gap:8px;font-size:13px;padding:6px 8px;border-radius:9px;background:#fbfaf6}
-  .prow .pn{flex:1;font-weight:600;color:var(--text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .prow{flex-wrap:wrap;row-gap:5px}
+  .prow .pn{flex:1 1 130px;font-weight:600;color:var(--text);min-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .mini4{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);white-space:nowrap}
   .mini4 .bar{width:44px;height:6px;border-radius:4px;background:#ece9e0;overflow:hidden;display:inline-block}
   .mini4 .bar i{display:block;height:100%;background:var(--sky)}
@@ -335,6 +336,8 @@
       <div class="kpis" id="weekKpis"></div>
       <div class="sect">Follow-ups due <span class="cnt" id="fuCount"></span></div>
       <div id="fuList"></div>
+      <div class="sect">Temple recommends expiring <span class="cnt">next 60 days</span></div>
+      <div id="recSoon"></div>
       <div class="sect">Coming up at the temple <span class="cnt">next 90 days</span></div>
       <div id="upcoming"></div>
       <div class="sect">Needs a helper <span class="cnt" id="nhCount"></span></div>
@@ -651,6 +654,24 @@ function isHouse(p){ return p.recordType==="Household"; }
 function isIndiv(p){ return !isHouse(p); }
 function lower(s){ return String(s||"").trim().toLowerCase(); }
 function ageOf(p){ const y=parseInt(p.birthYear,10); return isNaN(y)?null:(new Date().getFullYear()-y); }
+const RELATIONS=["Head of household","Husband","Wife","Child","Nephew","Niece","Cousin","Aunt","Uncle","Friend","Grandparent","Grandchild","Parent","Brother","Sister","In-law","Other relative"];
+function relOf(p){ return p.relation||""; }
+const REC_OPTS=[["","Not set"],["active","Active — full recommend"],["limited","Active — limited-use (baptisms)"],["expired","Expired"],["none","Doesn't have one"]];
+const REC_LABEL={active:"Recommend",limited:"Limited-use",expired:"Recommend expired",none:"No recommend"};
+function recState(p){
+  const s=p.recStatus||"";
+  if((s==="active"||s==="limited") && p.recExpires && daysUntil(p.recExpires)<0) return "expired";   // past its expiry date
+  return s;
+}
+function recExpiringSoon(p){ const s=recState(p); if(s!=="active"&&s!=="limited") return false; const d=daysUntil(p.recExpires); return d!==null && d<=60; }
+function recPill(p){
+  const s=recState(p); if(!s||s==="none") return "";
+  const soon=recExpiringSoon(p);
+  const cls=s==="expired"?"p-danger":soon?"p-warn":"p-ok";
+  const txt=s==="expired"?"Rec. expired":(s==="limited"?"Limited-use":"Recommend")+(soon?" · exp. "+fmtDate(p.recExpires,true):"");
+  return ' <span class="pill '+cls+'" title="Temple recommend'+(p.recExpires?" · expires "+esc(fmtDate(p.recExpires)):"")+'">'+esc(txt)+'</span>';
+}
+function relTag(p){ const r=relOf(p); return r?' <small style="color:var(--gold-deep);font-weight:600">'+esc(r)+'</small>':''; }
 const MARITAL=[["","Not set"],["YSA","Single adult (YSA, 18–30)"],["Divorced","Divorced"],["Widowed","Widowed"],["Married","Married (spouse not in the ward or not a member)"],["Single","Single (31+, never married)"]];
 /* Who counts as a "single" for the Singles list: YSA and divorced only. Age 18–30 living alone counts as YSA unless a status says otherwise. */
 function singleType(p){
@@ -732,7 +753,8 @@ function units(){
     u.seal=u.kind==="family"?sealOf(r):"";
     // "active" = someone is on a temple path, the family is preparing to be sealed, or a next step has been set
     u.active = u.members.some(function(p){ return norm(p).onTemplePath; }) || u.seal==="prep" || u.seal==="date" || !!u.nextStep;
-    u.members.sort(function(a,b){ const ta=PERSON_TYPES.indexOf(norm(a).type), tb=PERSON_TYPES.indexOf(norm(b).type); return (ta-tb)||(a.name||"").localeCompare(b.name||""); });
+    u.members.sort(function(a,b){ const ra=relOf(a)?RELATIONS.indexOf(relOf(a)):99, rb=relOf(b)?RELATIONS.indexOf(relOf(b)):99;
+      const ta=PERSON_TYPES.indexOf(norm(a).type), tb=PERSON_TYPES.indexOf(norm(b).type); return (ra-rb)||(ta-tb)||(a.name||"").localeCompare(b.name||""); });
   });
   list.sort(function(a,b){ return a.name.localeCompare(b.name); });
   _units={list:list, byKey:{}}; list.forEach(function(u){ _units.byKey[u.key]=u; });
@@ -923,7 +945,7 @@ function sealPill(u){ if(u.kind!=="family"||!u.seal||u.seal==="none") return "";
 function dueLabel(s){ const d=daysUntil(s); if(d===null) return ""; if(d<0) return pl(-d,"day")+" overdue"; if(d===0) return "today"; if(d===1) return "tomorrow"; return "in "+pl(d,"day"); }
 function unitCard(u){
   const people=u.members.map(function(p){ const v=norm(p);
-    return '<div class="prow" data-person="'+esc(p.id)+'"><span class="pn">'+esc(p.name||"—")+(v.type!=="Adult"?' <small style="color:var(--muted);font-weight:400">'+esc(v.type)+'</small>':'')+'</span>'+pathPill(v)+mini4(v)+'</div>'; }).join("");
+    return '<div class="prow" data-person="'+esc(p.id)+'"><span class="pn">'+esc(p.name||"—")+relTag(p)+(v.type!=="Adult"?' <small style="color:var(--muted);font-weight:400">'+esc(v.type)+'</small>':'')+'</span>'+recPill(p)+pathPill(v)+mini4(v)+'</div>'; }).join("");
   const due=u.followUp?'<span class="pill '+(daysUntil(u.followUp)<0?"p-danger":"p-sky")+'">'+esc(fmtDate(u.followUp,true))+'</span>':'';
   return '<div class="card ucard" data-unit="'+esc(u.key)+'"><div class="uhead"><div><div class="uname">'+esc(u.name||"—")+'</div>'+
     '<div class="umeta">'+(u.kind==="family"?pl(u.members.length,"member"):u.stype?"Single · "+(u.stype==="YSA"?"YSA":"Divorced"):"Lives alone"+(u.rec.maritalStatus?" · "+esc(u.rec.maritalStatus.toLowerCase()):""))+
@@ -961,6 +983,7 @@ function renderWeek(){
     kpi(seal,"Families preparing to be sealed","","people:seal")+
     kpi(nofs,"Not on FamilySearch yet","danger","people:nofs")+
     kpi(full,"4-generation charts complete","ok","fh")+
+    kpi(data.filter(function(p){ return isIndiv(p)&&recExpiringSoon(p); }).length,"Recommends expiring in 60 days","warn","people:recsoon")+
     kpi(U.filter(function(u){ const d=daysUntil(u.movedIn); return d!==null&&d>=-90; }).length,"Moved in, last 90 days — welcome them","sky","people:movedin");
 
   const fu=U.filter(function(u){ const d=daysUntil(u.followUp); return d!==null&&d<=7; }).sort(function(a,b){ return a.followUp.localeCompare(b.followUp); });
@@ -973,6 +996,11 @@ function renderWeek(){
       '<div class="acts"><button class="btn gold sm" data-act="contact" data-key="'+esc(u.key)+'">Log contact</button></div></div>';
   }).join("")+'</div>':'<div class="empty">Nothing due this week. Set a follow-up date on a family or member to see it here.</div>';
 
+  const exp=data.filter(function(p){ return isIndiv(p)&&recExpiringSoon(p); }).sort(function(a,b){ return (a.recExpires||"").localeCompare(b.recExpires||""); });
+  $("recSoon").innerHTML=exp.length?'<div class="listcard">'+exp.map(function(p){ const u=unitOf(p);
+    return '<div class="fu"><div class="when '+(daysUntil(p.recExpires)<=14?"over":"today")+'">'+esc(fmtDate(p.recExpires,true))+'<br><span style="font-weight:500">'+esc(dueLabel(p.recExpires))+'</span></div>'+
+      '<div class="body" data-person="'+esc(p.id)+'"><div class="uname">'+esc(p.name)+'</div><div class="umeta">'+esc(u&&u.kind==="family"?u.name:"Single")+' · '+(recState(p)==="limited"?"limited-use recommend":"temple recommend")+' · remind them to schedule renewal interviews</div></div></div>'; }).join("")+'</div>':
+    '<div class="empty">No recommends expiring in the next 60 days. Set expiry dates on each person\'s Temple recommend to see them here.</div>';
   const up=upcomingTemple(90);
   $("upcoming").innerHTML=up.length?'<div class="listcard">'+up.map(function(x){
     return '<div class="fu"><div class="when today">'+esc(fmtDate(x.d,true))+'<br><span style="font-weight:500">'+esc(dueLabel(x.d))+'</span></div><div class="body" '+(x.person?'data-person="'+esc(x.person)+'"':'data-unit="'+esc(x.unit)+'"')+'><div class="uname">'+esc(x.who)+'</div><div class="umeta">'+esc(x.t)+(x.temple?" · "+esc(x.temple):"")+'</div></div></div>';
@@ -998,6 +1026,7 @@ const PEOPLE_FILTERS=[
   ["first","First time",function(u){return u.members.some(function(p){return norm(p).path==="first";});}],
   ["return","Returning",function(u){return u.members.some(function(p){const v=norm(p);return v.path==="return"&&v.returnStage<4;});}],
   ["seal","Preparing to be sealed",function(u){return u.seal==="prep"||u.seal==="date";}],
+  ["recsoon","Recommend expiring or expired",function(u){return u.members.some(function(p){ return recExpiringSoon(p)||recState(p)==="expired"; });}],
   ["nofs","Not on FamilySearch",function(u){return u.members.some(function(p){const v=norm(p);return v.type!=="Child"&&!v.fsAccount;});}]
 ];
 function renderPeople(){
@@ -1029,7 +1058,10 @@ function renderTemple(){
   $("templeKpis").innerHTML=kpi(firsts.length,"Preparing for the first time")+kpi(endowedYr.length,"Endowed in the last 12 months","ok")+
     kpi(rets.filter(function(v){return v.returnStage<4;}).length,"Returning — in progress","sky")+kpi(backYr.length,"Back at the temple (12 months)","ok")+
     kpi(U.filter(function(u){return u.seal==="prep"||u.seal==="date";}).length,"Families preparing to be sealed")+
-    kpi(P.filter(function(v){return v.onTemplePath&&!v.group;}).length,"On a path without a friend group","warn");
+    kpi(P.filter(function(v){return v.onTemplePath&&!v.group;}).length,"On a path without a friend group","warn")+
+    kpi(data.filter(function(p){ return isIndiv(p)&&recState(p)==="active"; }).length,"Active temple recommends","ok","people:all")+
+    kpi(data.filter(function(p){ return isIndiv(p)&&recState(p)==="limited"; }).length,"Limited-use recommends (youth)","sky")+
+    kpi(data.filter(function(p){ return isIndiv(p)&&(recExpiringSoon(p)||recState(p)==="expired"); }).length,"Expiring soon or expired","warn","people:recsoon");
 
   const who=function(v){ const u=unitOf(v.src); return u&&u.kind==="family"?u.name:""; };
   $("pipeFirst").innerHTML=FIRST_STAGES.map(function(s,i){
@@ -1155,6 +1187,10 @@ function renderReport(){
     kpi(P.filter(function(v){return v.found===15;}).length,"4-gen charts complete","ok")+
     kpi(P.reduce(function(a,v){return a+v.namesReady;},0),"Names ready for the temple","warn")+'</div>';
 
+  const rexp=data.filter(function(p){ return isIndiv(p)&&recExpiringSoon(p); }).sort(function(a,b){ return (a.recExpires||"").localeCompare(b.recExpires||""); });
+  h+='<div class="sect">Temple recommends</div><div class="rp-list"><div class="rp-item" style="cursor:default"><b>'+data.filter(function(p){return isIndiv(p)&&recState(p)==="active";}).length+' active · '+
+    data.filter(function(p){return isIndiv(p)&&recState(p)==="limited";}).length+' limited-use · '+data.filter(function(p){return isIndiv(p)&&recState(p)==="expired";}).length+' expired</b>'+
+    '<div class="s">Expiring in 60 days: '+(rexp.map(function(p){ return esc(p.name)+" ("+esc(fmtDate(p.recExpires,true))+")"; }).join(", ")||"none")+'</div></div></div>';
   const up=upcomingTemple(90);
   h+='<div class="sect">Coming up at the temple (90 days)</div>'+(up.length?'<div class="rp-list">'+up.map(function(x){
     return '<div class="rp-item" '+(x.person?'data-person="'+esc(x.person)+'"':'data-unit="'+esc(x.unit)+'"')+'><b>'+esc(fmtDate(x.d))+'</b> — '+esc(x.t)+': '+esc(x.who)+(x.temple?' <span class="s">· '+esc(x.temple)+'</span>':'')+'</div>'; }).join("")+'</div>':'<div class="hint">None scheduled.</div>');
@@ -1232,6 +1268,7 @@ function openPerson(id,prefillHousehold){
   let h='<div class="msec"><div class="grid2">'+
     fld("Full name",inText("name",p&&p.name))+fld("Phone",inText("phone",p&&p.phone))+
     fld("Family (leave blank if single)",inText("household",v.household||prefillHousehold,"e.g. Fifita Family","familyOptions"))+
+    fld("Relationship in the home",inSel("relation",[["","Not set"]].concat(RELATIONS.map(function(r){return [r,r];})),(p&&p.relation)||""))+
     fld("Age group",inSel("personType",PERSON_TYPES,v.type))+
     fld("Temple &amp; FH calling",inSel("consultant",ROLES,v.role))+
     fld("Status",inSel("maritalStatus",MARITAL,(p&&p.maritalStatus)||""))+
@@ -1241,6 +1278,7 @@ function openPerson(id,prefillHousehold){
 
   // temple journey
   h+='<div class="msec" id="templeSec"><h4>Temple journey</h4><div class="hint">Pick the path that fits them now.</div>'+
+    '<div class="grid2" style="margin-bottom:14px">'+fld("Temple recommend",inSel("recStatus",REC_OPTS,(p&&p.recStatus)||""))+fld("Recommend expires",inDate("recExpires",(p&&p.recExpires)||""))+'</div>'+
     '<input type="hidden" data-k="templePath" value="'+esc(v.path)+'">'+
     '<div class="pathpick">'+Object.keys(PATHS).map(function(k){ return '<button type="button" class="pathbtn'+(v.path===k?" on":"")+'" data-path="'+k+'"><b>'+esc(PATHS[k].label)+'</b><small>'+esc(PATHS[k].hint)+'</small></button>'; }).join("")+'</div>'+
     '<div class="cond" data-when="first" style="margin-top:14px"><div class="grid2">'+
@@ -1321,6 +1359,10 @@ $("saveBtn").addEventListener("click", function(){
   if(!rec.name){ toast("Please enter a name."); return; }
   const orig=editing.orig, isNew=!editing.id;
   if(rec.endowedOn && rec.templePath==="first") rec.templePath="endowed";
+  // a recommend issued (first time) or renewed (returning) means it's active, unless someone set it otherwise
+  if((rec.recIssued||rec.recRenewed) && (!rec.recStatus||rec.recStatus==="expired"||rec.recStatus==="none")){
+    const o=editing.orig||{}; if((rec.recIssued&&rec.recIssued!==o.recIssued)||(rec.recRenewed&&rec.recRenewed!==o.recRenewed)) rec.recStatus="active";
+  }
   if(!isNew && !data.find(function(x){return x.id===editing.id;}) && !confirm("Someone else removed this member while you were editing. Save it back?")) return;
   const id=editing.id||newId("m");
   let patch=isNew?Object.assign({recordType:"Individual"},rec,{v2:true}):{};
@@ -1369,7 +1411,9 @@ function openUnit(key){
   let h='<div class="msec"><div class="grid2">'+fld("Family name",inText("name",u.name))+fld("Phone",inText("phone",r.phone))+fld("Address",inText("address",r.address),true)+'</div></div>';
   const others=units().list.filter(function(x){ return x.kind==="family" && x.key!==key; });
   h+='<div class="msec"><h4>Members</h4><div class="hint">Tap a name to edit. Tick people to move them to another family, a new family of their own, or make them single.</div><div class="memlist">'+(u.members.map(function(p){ const v=norm(p);
-    return '<div class="memrow"><input type="checkbox" class="mvSel" data-id="'+esc(p.id)+'" style="width:18px;height:18px;accent-color:var(--gold)"><span class="pn" data-person="'+esc(p.id)+'">'+esc(p.name)+(v.type!=="Adult"?' <small style="color:var(--muted);font-weight:400">'+esc(v.type)+'</small>':'')+' <small style="color:var(--sky);font-weight:500">edit</small></span>'+pathPill(v)+mini4(v)+'</div>'; }).join("")||'<div class="hint">No members yet.</div>')+'</div>'+
+    return '<div class="memrow"><input type="checkbox" class="mvSel" data-id="'+esc(p.id)+'" style="width:18px;height:18px;accent-color:var(--gold)"><span class="pn" data-person="'+esc(p.id)+'">'+esc(p.name)+relTag(p)+(v.type!=="Adult"?' <small style="color:var(--muted);font-weight:400">'+esc(v.type)+'</small>':'')+' <small style="color:var(--sky);font-weight:500">edit</small></span>'+
+      '<select class="relSel" data-id="'+esc(p.id)+'" title="Relationship in the home" style="padding:5px 8px;border:1px solid var(--line);border-radius:8px;font-size:12.5px;background:#fff"><option value="">Relationship…</option>'+
+        RELATIONS.map(function(r){ return '<option'+(r===relOf(p)?" selected":"")+'>'+r+'</option>'; }).join("")+'</select>'+recPill(p)+pathPill(v)+'</div>'; }).join("")||'<div class="hint">No members yet.</div>')+'</div>'+
     (u.members.length?'<div class="row" style="margin-top:10px;gap:8px"><select id="mvTarget" style="flex:1;min-width:200px"><option value="__new">➕ A new family of their own…</option><option value="__single">Make them single</option>'+
       others.map(function(x){ return '<option value="'+esc(x.name)+'">Move to '+esc(x.name)+'</option>'; }).join("")+'</select><input type="text" id="mvNewName" placeholder="New family name" style="flex:1;min-width:180px"><button type="button" class="btn gold sm" id="mvGo">Move ticked</button></div>':'')+
     '<div class="row" style="margin-top:10px;gap:8px"><button type="button" class="btn ghost sm" data-add-member="1">+ Add a new person</button>'+
@@ -1390,6 +1434,11 @@ modalBody.addEventListener("click", function(e){
   if(e.target.id==="addExistingGo") addExistingToFamily();
 });
 modalBody.addEventListener("change", function(e){
+  if(e.target.classList.contains("relSel")){
+    const sel=e.target;
+    writeMember({id:sel.dataset.id,relation:sel.value,updated:todayStr()}).then(function(){ toast("Relationship saved"); }).catch(function(err){ toast("Could not save: "+(err.code||err.message)); });
+    return;
+  }
   if(e.target.id==="mvTarget"||e.target.classList.contains("mvSel")) suggestNewFamName();
 });
 function suggestNewFamName(){
@@ -1481,6 +1530,7 @@ function openAddChooser(){
     $("pickFamGo").onclick=function(){ const f=$("pickFam").value; closeSmall(); openPerson(null,f); }; };
 }
 function nfRow(){ return '<div class="row nfrow" style="gap:8px;margin-bottom:7px"><input type="text" class="nfName" placeholder="Full name" style="flex:2;min-width:150px">'+
+  '<select class="nfRel" style="flex:1;min-width:110px"><option value="">Relationship…</option>'+RELATIONS.map(function(r){return '<option>'+r+'</option>';}).join("")+'</select>'+
   '<select class="nfType" style="flex:1;min-width:100px"><option>Adult</option><option>Youth</option><option>Child</option></select>'+
   '<input type="number" class="nfYear" placeholder="Birth year" min="1900" max="2100" style="width:110px"><button type="button" class="btn ghost sm nfDel">✕</button></div>'; }
 function openNewFamily(){
@@ -1498,11 +1548,11 @@ function openNewFamily(){
     const fam=$("nfFam").value.trim(); if(!fam){ toast("Give the family a name."); return; }
     if(units().byKey[lower(fam)]){ toast(fam+" is already in the tracker."); return; }
     const today=todayStr(), moved=$("nfMoved").value;
-    const people=Array.from(document.querySelectorAll("#nfRows .nfrow")).map(function(r){ return {name:r.querySelector(".nfName").value.trim(),type:r.querySelector(".nfType").value,year:r.querySelector(".nfYear").value.trim()}; }).filter(function(x){return x.name;});
+    const people=Array.from(document.querySelectorAll("#nfRows .nfrow")).map(function(r){ return {name:r.querySelector(".nfName").value.trim(),type:r.querySelector(".nfType").value,rel:r.querySelector(".nfRel").value,year:r.querySelector(".nfYear").value.trim()}; }).filter(function(x){return x.name;});
     if(!people.length){ toast("Add at least one person."); return; }
     const recs=[{id:newId("h"),name:fam,recordType:"Household",v2:true,updated:today,phone:$("nfPhone").value.trim(),address:$("nfAddr").value.trim(),movedIn:moved}];
     people.forEach(function(x){ const r={id:newId("m"),name:x.name,recordType:"Individual",household:fam,personType:x.type,v2:true,templePath:"",lessons:[],chart:"000000000000000",updated:today};
-      if(/^\d{4}$/.test(x.year)) r.birthYear=x.year; recs.push(r); });
+      if(/^\d{4}$/.test(x.year)) r.birthYear=x.year; if(x.rel) r.relation=x.rel; recs.push(r); });
     $("nfSave").disabled=true;
     batchWrite(COL,recs).then(function(){ closeSmall(); toast(fam+" added with "+pl(people.length,"person")); setTimeout(function(){ const u=units().byKey[lower(fam)]; if(u) openUnit(u.key); },450); })
       .catch(function(e){ toast("Could not save: "+(e.code||e.message)); $("nfSave").disabled=false; });
