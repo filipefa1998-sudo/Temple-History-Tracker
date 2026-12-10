@@ -635,7 +635,8 @@ function fmtDate(s,short){ if(!s) return ""; const d=parseD(s); if(isNaN(d)) ret
 function quarterOf(s){ if(!s) return null; const d=parseD(s); if(isNaN(d)) return null; return d.getFullYear()+" Q"+(Math.floor(d.getMonth()/3)+1); }
 function qIdx(q){ const m=/^(\d{4}) Q([1-4])$/.exec(q||""); return m?(+m[1])*4+(+m[2]):0; }
 function me(){ return (auth.currentUser&&auth.currentUser.email)||""; }
-function newId(p){ return p+Date.now()+Math.floor(Math.random()*10000); }
+let _idSeq=0;
+function newId(p){ _idSeq=(_idSeq+1)%1679616; return p+Date.now().toString(36)+_idSeq.toString(36).padStart(4,"0")+Math.random().toString(36).slice(2,8); } // unique even when many are made in the same millisecond
 function num(v){ const n=parseInt(v,10); return isNaN(n)?0:n; }
 function pl(n,w){ if(n===1) return n+" "+w; if(/person$/.test(w)) return n+" "+w.replace(/person$/,"people"); return n+" "+(/[^aeiou]y$/.test(w)?w.slice(0,-1)+"ies":w+"s"); }
 function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toast._t); toast._t=setTimeout(function(){ t.classList.remove("show"); },2600); }
