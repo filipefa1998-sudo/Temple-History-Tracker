@@ -977,7 +977,7 @@ document.addEventListener("click", function(e){
 function handleAct(a){
   const act=a.dataset.act, key=a.dataset.key;
   if(act==="contact") openContact(key);
-  else if(act==="addmember"){ const u=units().byKey[key]; if(u) openPerson(null,u.name); }
+  else if(act==="addmember"){ const u=units().byKey[key]; if(!u) return; if(u.kind==="single") addToSingle(u.rec); else openPerson(null,u.name); }
   else if(act==="share") openSharePicker(a.dataset.res, key||null);
 }
 
@@ -1001,7 +1001,7 @@ function unitCard(u){
     (u.kind==="family"?'<div class="people">'+(people||'<div class="hint">No members linked yet.</div>')+'</div>':
       '<div class="people">'+people.replace('data-person','data-x')+'</div>')+
     '<div class="ufoot"><span class="next">'+(u.nextStep?'<b>Next:</b> '+esc(u.nextStep):'<b>Next:</b> <i style="color:var(--muted)">not set</i>')+'</span>'+due+
-    (u.kind==="family"?'<button class="btn ghost sm" data-act="addmember" data-key="'+esc(u.key)+'">+ Member</button>':'')+
+    '<button class="btn ghost sm" data-act="addmember" data-key="'+esc(u.key)+'" title="'+(u.kind==="single"?"Add someone who lives with them (makes this a family card)":"Add a family member")+'">+ Member</button>'+
     '<button class="btn ghost sm" data-act="contact" data-key="'+esc(u.key)+'">Log contact</button></div></div>';
 }
 
@@ -1532,7 +1532,7 @@ function openPerson(id,prefillHousehold){
     fld("Status",inSel("maritalStatus",(p&&p.maritalStatus==="Widowed")?MARITAL.concat([["Widowed","Widowed"]]):MARITAL,(p&&p.maritalStatus)||""))+
     fld("Birth year",inNum("birthYear",(p&&p.birthYear)||""))+
     fld("Moved into the ward",inDate("movedIn",(p&&p.movedIn)||(!p?"":"")))+
-  '</div>'+(u&&u.kind==="family"?'<div style="margin-top:10px"><button type="button" class="btn ghost sm" data-open-unit="'+esc(u.key)+'">Open the '+esc(u.name)+' card →</button></div>':'')+'</div>';
+  '</div>'+(p&&u&&u.kind==="single"?'<div style="margin-top:10px"><button type="button" class="btn gold sm" data-add-to-single="'+esc(p.id)+'">+ Add a family member who lives with them</button></div>':'')+(u&&u.kind==="family"?'<div style="margin-top:10px"><button type="button" class="btn ghost sm" data-open-unit="'+esc(u.key)+'">Open the '+esc(u.name)+' card →</button></div>':'')+'</div>';
 
   // temple journey
   h+='<div class="msec" id="templeSec"><h4>Temple</h4><div class="hint" id="templeHint">Recommend status, then the path that fits them now.</div>'+
@@ -1597,6 +1597,8 @@ modalBody.addEventListener("click", function(e){
     arr[i-1]=String((+arr[i-1]+1)%3); inp.value=arr.join(""); $("chartWrap").innerHTML=chartHtml(inp.value); return; }
   const ou=e.target.closest("[data-open-unit]");
   if(ou){ const key=ou.dataset.openUnit; closeModal(); openUnit(key); return; }
+  const as=e.target.closest("[data-add-to-single]");
+  if(as){ const p=data.find(function(x){return x.id===as.dataset.addToSingle;}); closeModal(); if(p) addToSingle(p); return; }
   const sn=e.target.closest("[data-share-now]");
   if(sn){ shareFromEditor(sn.dataset.shareNow); return; }
 });
@@ -1836,6 +1838,34 @@ function openDeleteFamily(key){
   }
   $("dfKeep").onclick=function(){ run(false); };
   const all=$("dfAll"); if(all) all.onclick=function(){ if(confirm("Permanently delete "+u.name+" and all "+pl(n,"member")+"? This can't be undone.")) run(true); };
+}
+/* Add someone to a single person's card: their card becomes a family card (they're Head of household),
+   and their helper, next step, follow-up, contact history and move-in date carry over. */
+function addToSingle(p){
+  const parts=String(p.name||"").trim().split(/\s+/), last=parts.length>1?parts[parts.length-1]:parts[0], first=parts[0];
+  let fam=last+" Family"; if(units().byKey[lower(fam)]) fam=last+" Family ("+first+")";
+  let n=2; while(units().byKey[lower(fam)]){ fam=last+" Family ("+first+" "+n+")"; n++; }
+  openSmall("Add a family member — "+p.name,
+    '<p style="font-size:13.5px;margin-bottom:10px">'+esc(p.name)+'\'s card will become a family card, with '+esc(first)+' as head of household. Their helper, next step and contact history move to the family card.</p>'+
+    '<div class="fld"><label>Family name</label><input type="text" id="asFam" value="'+esc(fam)+'"></div>',
+    '<button class="btn ghost" id="asCancel">Cancel</button><button class="btn gold" id="asGo">Continue</button>');
+  $("asCancel").onclick=closeSmall;
+  $("asGo").onclick=function(){
+    const name=$("asFam").value.trim(); if(!name){ toast("Give the family a name."); return; }
+    const ex=units().byKey[lower(name)], today=todayStr(), b=writeBatch(db);
+    if(ex && !confirm(name+" already exists. Add "+p.name+" to that family?")) return;
+    const famName=ex?ex.name:name;
+    if(!ex){
+      const rec={id:newId("h"),name:famName,recordType:"Household",v2:true,updated:today};
+      ["helper","nextStep","followUp","lastContact","movedIn","phone"].forEach(function(k){ if(p[k]) rec[k]=p[k]; });
+      if(Array.isArray(p.log)&&p.log.length) rec.log=p.log;
+      b.set(doc(db,COL,rec.id),rec,{merge:true});
+    }
+    b.set(doc(db,COL,p.id),Object.assign({household:famName,updated:today},p.relation?{}:{relation:"Head of household"}),{merge:true});
+    $("asGo").disabled=true;
+    b.commit().then(function(){ closeSmall(); toast(p.name+" is now on "+famName+" — add who lives with them"); setTimeout(function(){ openPerson(null,famName); },400); })
+      .catch(function(e){ toast("Could not save: "+(e.code||e.message)); $("asGo").disabled=false; });
+  };
 }
 function openContact(key){
   const u=units().byKey[key]; if(!u) return;
