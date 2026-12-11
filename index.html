@@ -207,6 +207,31 @@
   .meter .mv small{color:var(--muted);font-weight:500}
   .kpisec{margin-bottom:8px;break-inside:avoid}
   @media(max-width:700px){ .meter{grid-template-columns:1fr 70px} .meter .mb{grid-column:1/-1;order:3} }
+  .charts2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-top:4px}
+  .chart{background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:15px 16px;break-inside:avoid}
+  .chart h5{font-size:13px;color:var(--ink);font-weight:700;margin-bottom:2px}
+  .chart .cs{font-size:11.5px;color:var(--muted);margin-bottom:12px}
+  .sbar{display:flex;gap:2px;height:16px;border-radius:4px;overflow:hidden;background:#f1eee6}
+  .sbar i{display:block;height:100%;min-width:2px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .sbar i:first-child{border-radius:4px 0 0 4px}.sbar i:last-child{border-radius:0 4px 4px 0}
+  .sbar-row{margin-bottom:12px}
+  .sbar-row .lbl{font-size:12px;color:var(--text);font-weight:600;margin-bottom:5px;display:flex;justify-content:space-between}
+  .sbar-row .lbl span{color:var(--muted);font-weight:500}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:11.5px;color:var(--text)}
+  .legend span{display:inline-flex;align-items:center;gap:5px}
+  .legend i{width:10px;height:10px;border-radius:3px;display:inline-block;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .legend b{font-weight:700;color:var(--ink)}
+  .hbar{display:grid;grid-template-columns:minmax(140px,1.3fr) 2fr 46px;gap:10px;align-items:center;font-size:12px;margin:6px 0}
+  .hbar .t{color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hbar .b{height:12px;background:#f1eee6;border-radius:0 4px 4px 0}
+  .hbar .b i{display:block;height:100%;border-radius:0 4px 4px 0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .hbar .v{text-align:right;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+  svg.cols{width:100%;height:auto;display:block}
+  svg.cols text{font-size:10px;fill:var(--muted);font-family:inherit}
+  svg.cols text.vl{fill:var(--ink);font-weight:700}
+  [data-tip]{cursor:default}
+  .tip{position:fixed;z-index:90;background:var(--ink);color:#fff;font-size:12px;padding:6px 9px;border-radius:8px;pointer-events:none;opacity:0;transition:opacity .1s;max-width:240px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+  .tip.show{opacity:1}
   /* modal */
   .overlay{position:fixed;inset:0;background:rgba(44,66,96,.38);display:none;align-items:flex-start;justify-content:center;z-index:40;padding:22px 12px;overflow:auto}
   .overlay.show{display:flex}
@@ -502,6 +527,7 @@
 <datalist id="helperOptions"></datalist>
 <datalist id="groupOptions"></datalist>
 <div class="toast" id="toast"></div>
+<div class="tip" id="tip"></div>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail }
@@ -692,8 +718,10 @@ function recPill(p){
   return ' <span class="pill '+cls+'" title="Temple recommend'+(p.recExpires?" · expires "+esc(fmtDate(p.recExpires)):"")+'">'+esc(txt)+'</span>';
 }
 function relTag(p){ const r=relOf(p); return r?' <small style="color:var(--gold-deep);font-weight:600">'+esc(r)+'</small>':''; }
-const MARITAL=[["","Not set"],["YSA","Single adult (YSA, 18–30)"],["Divorced","Divorced"],["Widowed","Widowed"],["Married","Married (spouse not in the ward or not a member)"],["Single","Single (31+, never married)"]];
+const MARITAL=[["","Not set"],["YSA","Single adult (YSA, 18–30)"],["Divorced","Divorced"],["Widow","Widow"],["Widower","Widower"],["Married","Married (spouse not in the ward or not a member)"],["Single","Single (31+, never married)"]];
 /* Who counts as a "single" for the Singles list: YSA and divorced only. Age 18–30 living alone counts as YSA unless a status says otherwise. */
+function isWidowed(p){ const s=p.maritalStatus||""; return s==="Widow"||s==="Widower"||s==="Widowed"; }
+function statusTag(p){ const s=p.maritalStatus||""; return isWidowed(p)?' <span class="pill p-grey">'+esc(s==="Widowed"?"Widowed":s)+'</span>':''; }
 function singleType(p){
   const s=p.maritalStatus||"";
   if(s==="YSA"||s==="Divorced") return s;
@@ -965,7 +993,7 @@ function sealPill(u){ if(u.kind!=="family"||!u.seal||u.seal==="none") return "";
 function dueLabel(s){ const d=daysUntil(s); if(d===null) return ""; if(d<0) return pl(-d,"day")+" overdue"; if(d===0) return "today"; if(d===1) return "tomorrow"; return "in "+pl(d,"day"); }
 function unitCard(u){
   const people=u.members.map(function(p){ const v=norm(p);
-    return '<div class="prow" data-person="'+esc(p.id)+'"><span class="pn">'+esc(p.name||"—")+relTag(p)+(v.type!=="Adult"?' <small style="color:var(--muted);font-weight:400">'+esc(v.type)+'</small>':'')+'</span>'+recPill(p)+pathPill(v)+mini4(v)+'</div>'; }).join("");
+    return '<div class="prow" data-person="'+esc(p.id)+'"><span class="pn">'+esc(p.name||"—")+relTag(p)+statusTag(p)+(v.type!=="Adult"?' <small style="color:var(--muted);font-weight:400">'+esc(v.type)+'</small>':'')+'</span>'+recPill(p)+pathPill(v)+mini4(v)+'</div>'; }).join("");
   const due=u.followUp?'<span class="pill '+(daysUntil(u.followUp)<0?"p-danger":"p-sky")+'">'+esc(fmtDate(u.followUp,true))+'</span>':'';
   return '<div class="card ucard" data-unit="'+esc(u.key)+'"><div class="uhead"><div><div class="uname">'+esc(u.name||"—")+'</div>'+
     '<div class="umeta">'+(u.kind==="family"?pl(u.members.length,"member"):u.stype?"Single · "+(u.stype==="YSA"?"YSA":"Divorced"):"Lives alone"+(u.rec.maritalStatus?" · "+esc(u.rec.maritalStatus.toLowerCase()):""))+
@@ -1041,6 +1069,7 @@ const PEOPLE_FILTERS=[
   ["first","First time",function(u){return u.members.some(function(p){return norm(p).path==="first";});}],
   ["return","Returning",function(u){return u.members.some(function(p){const v=norm(p);return v.path==="return"&&v.returnStage<4;});}],
   ["seal","Preparing to be sealed",function(u){return u.seal==="prep"||u.seal==="date";}],
+  ["widowed","Widows & widowers",function(u){return u.members.some(isWidowed);}],
   ["recsoon","Recommend expiring or expired",function(u){return u.members.some(function(p){ return recExpiringSoon(p)||recState(p)==="expired"; });}],
   ["nofs","Not on FamilySearch",function(u){return u.members.some(function(p){const v=norm(p);return v.type!=="Child"&&!v.fsAccount;});}]
 ];
@@ -1173,6 +1202,98 @@ function meter(label,n,total,color,sub){
     '<div class="mv">'+n+(total!==null&&total!==undefined?' <small>/ '+total+(total?' · '+pct+'%':'')+'</small>':'')+'</div></div>';
 }
 function countMeter(label,n,max,color,sub){ return meter(label,n,null,color,sub).replace('width:0%','width:'+(max?Math.round(n/max*100):0)+'%'); }
+
+/* ----- small chart helpers (plain HTML/SVG, hover tooltips via data-tip) ----- */
+const CAT=["#257de0","#f47230","#00b894","#f2a600","#ee7fac"];      // categorical, fixed order (validated)
+const ST={good:"#3f8660",bad:"#ad4545",none:"#9aa3ae",unset:"#d9d3c4",gold:"#b8913e",sky:"#4f86c2"};
+function pctOf(n,t){ return t?Math.round(n/t*100):0; }
+function stackBar(label,segs){
+  const tot=segs.reduce(function(a,s){return a+s.n;},0);
+  return '<div class="sbar-row"><div class="lbl">'+esc(label)+'<span>'+tot+'</span></div><div class="sbar" role="img" aria-label="'+esc(label)+': '+segs.map(function(s){return s.label+' '+s.n;}).join(', ')+'">'+
+    segs.filter(function(s){return s.n>0;}).map(function(s){ return '<i style="width:'+(tot?s.n/tot*100:0)+'%;background:'+s.c+'" data-tip="'+esc(s.label)+': '+s.n+' ('+pctOf(s.n,tot)+'%)"></i>'; }).join("")+'</div></div>';
+}
+function legend(segs,tot){ return '<div class="legend">'+segs.map(function(s){ return '<span><i style="background:'+s.c+'"></i>'+esc(s.label)+' <b>'+s.n+'</b>'+(tot?' ('+pctOf(s.n,tot)+'%)':'')+'</span>'; }).join("")+'</div>'; }
+function hbars(rows,color,asPct){
+  const max=Math.max(1,Math.max.apply(null,rows.map(function(r){return asPct?100:r.n;})));
+  return rows.map(function(r){ const val=asPct?r.pct:r.n;
+    return '<div class="hbar" data-tip="'+esc(r.label)+': '+(asPct?r.pct+'% ('+r.n+' of '+r.of+')':r.n)+'"><div class="t">'+esc(r.label)+'</div><div class="b"><i style="width:'+Math.round(val/max*100)+'%;background:'+(r.c||color)+'"></i></div><div class="v">'+(asPct?val+'%':val)+'</div></div>'; }).join("");
+}
+function colChart(rows,color,unit){
+  const W=360,H=150,pl=26,pb=22,pt=14, n=rows.length, bw=(W-pl-6)/n, max=Math.max(1,Math.max.apply(null,rows.map(function(r){return r.n;})));
+  const nice=max<=4?4:Math.ceil(max/4)*4, y=function(v){ return pt+(H-pt-pb)*(1-v/nice); };
+  let s='<svg class="cols" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(rows.map(function(r){return r.label+' '+r.n;}).join(', '))+'">';
+  [0,nice/2,nice].forEach(function(g){ s+='<line x1="'+pl+'" x2="'+(W-4)+'" y1="'+y(g)+'" y2="'+y(g)+'" stroke="#ece7da" stroke-width="1"/><text x="'+(pl-5)+'" y="'+(y(g)+3)+'" text-anchor="end">'+g+'</text>'; });
+  const iMax=rows.reduce(function(b,r,i){ return r.n>rows[b].n?i:b; },0);
+  rows.forEach(function(r,i){
+    const x=pl+i*bw+bw*0.18, w=bw*0.64, top=y(r.n), hgt=Math.max(0,(H-pb)-top);
+    if(r.n>0) s+='<path d="M'+x+','+(H-pb)+' V'+(top+Math.min(4,hgt))+' q0,-4 4,-4 H'+(x+w-4)+' q4,0 4,4 V'+(H-pb)+' Z" fill="'+color+'" data-tip="'+esc(r.label)+': '+r.n+(unit?' '+unit:'')+'"/>';
+    s+='<rect x="'+(pl+i*bw)+'" y="'+pt+'" width="'+bw+'" height="'+(H-pt-pb)+'" fill="transparent" data-tip="'+esc(r.label)+': '+r.n+(unit?' '+unit:'')+'"/>';
+    if((i===iMax&&r.n>0)||i===n-1) s+='<text class="vl" x="'+(x+w/2)+'" y="'+(top-4)+'" text-anchor="middle">'+r.n+'</text>';
+    if(n<=8||i%2===(n-1)%2) s+='<text x="'+(x+w/2)+'" y="'+(H-7)+'" text-anchor="middle">'+esc(r.short||r.label)+'</text>';
+  });
+  s+='<line x1="'+pl+'" x2="'+(W-4)+'" y1="'+(H-pb)+'" y2="'+(H-pb)+'" stroke="#cfc8b6" stroke-width="1"/></svg>';
+  return s;
+}
+function chartCard(title,sub,body){ return '<div class="chart"><h5>'+esc(title)+'</h5><div class="cs">'+esc(sub)+'</div>'+body+'</div>'; }
+(function(){ const tip=document.getElementById("tip");
+  document.addEventListener("mouseover",function(e){ const t=e.target.closest("[data-tip]"); if(!t){ tip.classList.remove("show"); return; } tip.textContent=t.getAttribute("data-tip"); tip.classList.add("show"); });
+  document.addEventListener("mousemove",function(e){ if(tip.classList.contains("show")){ tip.style.left=Math.min(window.innerWidth-250,e.clientX+12)+"px"; tip.style.top=(e.clientY+14)+"px"; } });
+})();
+
+/* The KPI dashboard: highlights, charts, and (on the KPI tab) the full detail sections. */
+function kpiCharts(){
+  const U=units().list, all=data.filter(isIndiv), V=all.map(norm);
+  const adults=V.filter(function(v){return v.type==="Adult";}), youth=V.filter(function(v){return v.type==="Youth";});
+  const fams=U.filter(function(u){return u.kind==="family";}), sgl=U.filter(function(u){return u.kind==="single";});
+  const rs=function(v){ return recState(v.src); };
+  const endowed=adults.filter(function(v){return v.path==="endowed"||!!v.endowedOn;}).length;
+  const aAct=adults.filter(function(v){return rs(v)==="active";}).length;
+  const fhP=V.filter(function(v){return v.type!=="Child";}), onFs=fhP.filter(function(v){return v.fsAccount;}).length;
+  const active=U.filter(function(u){return u.active;}), helped=active.filter(function(u){return !!u.helper;}).length;
+  const sealed=fams.filter(function(u){return u.seal==="sealed";}).length;
+  const wid=all.filter(isWidowed);
+  // highlights (percentages)
+  let h='<div class="kpis">'+
+    kpi(pctOf(endowed,adults.length)+"%","Adults endowed ("+endowed+" of "+adults.length+")","ok")+
+    kpi(pctOf(aAct,adults.length)+"%","Adults with an active recommend","ok")+
+    kpi(pctOf(sealed,fams.length)+"%","Families sealed ("+sealed+" of "+fams.length+")","")+
+    kpi(pctOf(onFs,fhP.length)+"%","On FamilySearch (adults & youth)","sky")+
+    kpi(pctOf(helped,active.length)+"%","On a path and have a helper","")+
+    kpi(wid.length,"Widows & widowers","","people:widowed")+'</div>';
+
+  // chart 1: household makeup
+  const hm=[{label:"Families",n:fams.length,c:CAT[0]},{label:"Single YSA",n:sgl.filter(function(u){return u.stype==="YSA";}).length,c:CAT[1]},
+    {label:"Divorced",n:sgl.filter(function(u){return u.stype==="Divorced";}).length,c:CAT[2]},
+    {label:"Widow / widower alone",n:sgl.filter(function(u){return !u.stype&&isWidowed(u.rec);}).length,c:CAT[3]},
+    {label:"Other living alone",n:sgl.filter(function(u){return !u.stype&&!isWidowed(u.rec);}).length,c:CAT[4]}];
+  const c1=chartCard("Households","How the ward's households are made up",stackBar("All households",hm)+legend(hm,U.length));
+  // chart 2: recommends
+  const recSeg=function(list,isYouth){ return [{label:isYouth?"Youth recommend":"Active",n:list.filter(function(v){return isYouth?(rs(v)==="limited"||rs(v)==="active"):rs(v)==="active";}).length,c:ST.good},
+    {label:"Expired",n:list.filter(function(v){return rs(v)==="expired";}).length,c:ST.bad},{label:"Doesn't have one",n:list.filter(function(v){return rs(v)==="none";}).length,c:ST.none},
+    {label:"Not set",n:list.filter(function(v){return !rs(v);}).length,c:ST.unset}]; };
+  const ra=recSeg(adults,false), ry=recSeg(youth,true);
+  const c2=chartCard("Temple recommends","Adults and youth by recommend status",stackBar("Adults",ra)+legend(ra,adults.length)+'<div style="height:10px"></div>'+stackBar("Youth",ry)+legend(ry,youth.length));
+  // chart 3: first-time + returning pipeline
+  const firsts=V.filter(function(v){return v.path==="first";}), rets=V.filter(function(v){return v.path==="return";});
+  const c3=chartCard("Temple paths","How many people are at each step",
+    '<div class="hint" style="font-weight:700;color:var(--ink);margin:2px 0 4px">First time ('+firsts.length+')</div>'+hbars(FIRST_STAGES.map(function(s,i){ return {label:s,n:firsts.filter(function(v){return v.firstStage===i;}).length}; }),ST.gold)+
+    '<div class="hint" style="font-weight:700;color:var(--ink);margin:10px 0 4px">Returning ('+rets.length+')</div>'+hbars(RETURN_STAGES.map(function(s,i){ return {label:s,n:rets.filter(function(v){return v.returnStage===i;}).length}; }),ST.sky));
+  // chart 4: milestones per quarter (last 8)
+  const q=quarterOf(todayStr()); let qi=qIdx(q); const qs=[]; for(let k=0;k<8;k++){ const y=Math.floor((qi-1)/4), n=((qi-1)%4)+1; qs.unshift({label:y+" Q"+n,short:"Q"+n+" '"+String(y).slice(2)}); qi--; }
+  qs.forEach(function(x){ x.n=ledger.filter(function(e){return quarterOf(e.date)===x.label;}).length; });
+  const c4=chartCard("Milestones by quarter","Endowments, sealings, prep course, recommends, charts and more — last 8 quarters",colChart(qs,ST.gold,"milestones"));
+  // chart 5: 4-generation coverage
+  const pf=function(a,b){ let s=0; V.forEach(function(v){ for(let i=a;i<=b;i++) if(v.chart[i-1]!=="0") s++; }); return s; };
+  const gens=[{label:"Parents",n:pf(2,3),of:V.length*2},{label:"Grandparents",n:pf(4,7),of:V.length*4},{label:"Great-grandparents",n:pf(8,15),of:V.length*8}];
+  gens.forEach(function(g){ g.pct=pctOf(g.n,g.of); });
+  const c5=chartCard("4-generation charts","Share of ancestors found in FamilySearch, by generation",hbars(gens,ST.sky,true)+
+    '<div class="legend" style="margin-top:10px"><span>Charts complete <b>'+V.filter(function(v){return v.found===15;}).length+'</b></span><span>Ordinances done <b>'+V.reduce(function(a,v){return a+v.done;},0)+'</b></span><span>Names ready <b>'+V.reduce(function(a,v){return a+v.namesReady;},0)+'</b></span></div>');
+  // chart 6: committee contacts per week (12 weeks)
+  const wk=[]; for(let k=11;k>=0;k--){ const end=todayStr(-7*k), start=todayStr(-7*k-6); wk.push({label:"Week of "+fmtDate(start,true),short:fmtDate(start,true).replace(/ /," "),start:start,end:end,n:0}); }
+  U.forEach(function(u){ u.log.forEach(function(e){ if(e.k!=="contact") return; wk.forEach(function(w){ if(e.d>=w.start&&e.d<=w.end) w.n++; }); }); });
+  const c6=chartCard("Committee contacts","Contacts logged per week — last 12 weeks",colChart(wk,ST.sky,"contacts"));
+  return h+'<div class="charts2" style="margin-top:14px">'+c1+c2+c3+c4+c5+c6+'</div>';
+}
 function renderKpi(){
   const U=units().list, all=data.filter(isIndiv), V=all.map(norm);
   const adults=V.filter(function(v){return v.type==="Adult";}), youth=V.filter(function(v){return v.type==="Youth";}), kids=V.filter(function(v){return v.type==="Child";});
@@ -1182,13 +1303,24 @@ function renderKpi(){
   let h='';
   $("kpiSub").textContent="As of "+fmtDate(today)+" · "+pl(all.length,"member")+" in "+pl(fams.length,"family")+" and "+pl(singles.length+alone.length,"single household");
 
+  h+='<div class="kpisec"><div class="sect" style="margin-top:4px">Highlights &amp; charts</div>'+kpiCharts()+'</div>';
   // 1. Ward at a glance
-  h+='<div class="kpisec"><div class="sect" style="margin-top:4px">Ward at a glance</div><div class="kpis">'+
+  h+='<div class="kpisec"><div class="sect">Ward at a glance</div><div class="kpis">'+
     kpi(all.length,"Members")+kpi(fams.length,"Families","","people:families")+kpi(singles.filter(function(u){return u.stype==="YSA";}).length,"Single YSA","sky","people:singles")+
-    kpi(singles.filter(function(u){return u.stype==="Divorced";}).length,"Divorced","sky","people:singles")+kpi(alone.length,"Living alone (other)")+
+    kpi(singles.filter(function(u){return u.stype==="Divorced";}).length,"Divorced","sky","people:singles")+kpi(alone.filter(function(u){return !isWidowed(u.rec);}).length,"Living alone (other)")+kpi(all.filter(isWidowed).length,"Widows & widowers","","people:widowed")+
     kpi(adults.length+" · "+youth.length+" · "+kids.length,"Adults · youth · children")+
     kpi(U.filter(function(u){ const d=daysUntil(u.movedIn); return d!==null&&d>=-90; }).length,"Moved in (90 days)","ok","people:movedin")+'</div></div>';
 
+  // widows & widowers
+  const wid=all.filter(isWidowed);
+  h+='<div class="kpisec"><div class="sect">Widows &amp; widowers</div>'+(wid.length?'<div class="meters">'+
+    meter("Widows",wid.filter(function(p){return p.maritalStatus==="Widow";}).length,wid.length,"var(--gold)")+
+    meter("Widowers",wid.filter(function(p){return p.maritalStatus==="Widower";}).length,wid.length,"var(--gold)")+
+    meter("Living alone",wid.filter(function(p){ const u=unitOf(p); return u&&u.kind==="single"; }).length,wid.length,"var(--sky)")+
+    meter("Living with family",wid.filter(function(p){ const u=unitOf(p); return u&&u.kind==="family"; }).length,wid.length,"var(--sky)")+
+    meter("Have a helper",wid.filter(function(p){ const u=unitOf(p); return u&&!!u.helper; }).length,wid.length,"var(--ok)")+
+    meter("Active temple recommend",wid.filter(function(p){return recState(p)==="active";}).length,wid.length,"var(--ok)")+'</div>':
+    '<div class="empty">No one is marked as a widow or widower yet. Set it with the Status field on each person.</div>')+'</div>';
   // 2. Temple recommends
   const aAct=adults.filter(function(v){return rs(v)==="active";}).length, aExp=adults.filter(function(v){return rs(v)==="expired";}).length,
         aNone=adults.filter(function(v){return rs(v)==="none";}).length, aUnset=adults.filter(function(v){return !rs(v);}).length;
@@ -1301,7 +1433,8 @@ function renderReport(){
   if(!data.length){ $("reportBody").innerHTML='<div class="empty">No one entered yet.</div>'; return; }
   const ad=P.filter(function(v){return v.type!=="Child";});
   let h='<div class="rp-head"><b>Temple &amp; Family History — Ward Council Report</b><br>'+esc(fmtDate(todayStr()))+' · '+pl(U.filter(function(u){return u.kind==="family";}).length,"family")+', '+pl(U.filter(function(u){return u.kind==="single";}).length,"single member")+'</div>';
-  h+='<div class="kpis">'+kpi(P.filter(function(v){return v.path==="first";}).length,"Preparing for first time")+
+  h+='<div class="sect" style="margin-top:4px">KPIs</div>'+kpiCharts();
+  h+='<div class="sect">Where things stand</div><div class="kpis">'+kpi(P.filter(function(v){return v.path==="first";}).length,"Preparing for first time")+
     kpi(P.filter(function(v){return v.path==="return"&&v.returnStage<4;}).length,"Returning","sky")+
     kpi(U.filter(function(u){return u.seal==="prep"||u.seal==="date";}).length,"Families preparing to be sealed")+
     kpi(ad.filter(function(v){return v.fsAccount;}).length+" / "+ad.length,"On FamilySearch","sky")+
@@ -1336,6 +1469,10 @@ function renderReport(){
   const nofs=ad.filter(function(v){return !v.fsAccount;});
   h+='<div class="sect">Family history</div><div class="rp-list"><div class="rp-item" style="cursor:default"><b>Not on FamilySearch yet ('+nofs.length+')</b><div class="s">'+(nofs.map(function(v){return esc(v.name);}).join(", ")||"—")+'</div></div>'+
     '<div class="rp-item" style="cursor:default"><b>Fewest ancestors found</b><div class="s">'+(P.slice().sort(function(a,b){return a.found-b.found;}).slice(0,10).map(function(v){return esc(v.name)+" ("+v.found+"/15)";}).join(", ")||"—")+'</div></div></div>';
+  // widows & widowers
+  const wid=data.filter(function(p){ return isIndiv(p)&&isWidowed(p); });
+  h+='<div class="sect">Widows &amp; widowers ('+wid.length+')</div>'+(wid.length?'<div class="rp-list">'+wid.map(function(p){ const u=unitOf(p);
+    return '<div class="rp-item" data-person="'+esc(p.id)+'"><b>'+esc(p.name)+'</b> <span class="s">· '+esc(p.maritalStatus)+' · '+(u&&u.kind==="family"?"lives with "+esc(u.name):"lives alone")+(u&&u.helper?" · helper: "+esc(u.helper):" · no helper")+'</span></div>'; }).join("")+'</div>':'<div class="hint">None marked yet.</div>');
   $("reportBody").innerHTML=h;
 }
 $("printBtn").addEventListener("click", function(){ window.print(); });
@@ -1385,14 +1522,14 @@ function openPerson(id,prefillHousehold){
   editing={kind:"person",id:id||null,orig:p?Object.assign({},p):{},prefillHousehold:prefillHousehold||""};
   const u=p?unitOf(p):null, single=!(v.household||prefillHousehold);
   $("modalTitle").textContent=p?(p.name||"Member"):"Add a member";
-  $("deleteBtn").style.visibility=p?"visible":"hidden";
+  $("deleteBtn").style.visibility=p?"visible":"hidden"; $("deleteBtn").textContent="Delete";
   let h='<div class="msec"><div class="grid2">'+
     fld("Full name",inText("name",p&&p.name))+fld("Phone",inText("phone",p&&p.phone))+
     fld("Family (leave blank if single)",inText("household",v.household||prefillHousehold,"e.g. Fifita Family","familyOptions"))+
     fld("Relationship in the home",inSel("relation",[["","Not set"]].concat(RELATIONS.map(function(r){return [r,r];})),(p&&p.relation)||""))+
     fld("Age group",inSel("personType",PERSON_TYPES,v.type))+
     fld("Temple &amp; FH calling",inSel("consultant",ROLES,v.role))+
-    fld("Status",inSel("maritalStatus",MARITAL,(p&&p.maritalStatus)||""))+
+    fld("Status",inSel("maritalStatus",(p&&p.maritalStatus==="Widowed")?MARITAL.concat([["Widowed","Widowed"]]):MARITAL,(p&&p.maritalStatus)||""))+
     fld("Birth year",inNum("birthYear",(p&&p.birthYear)||""))+
     fld("Moved into the ward",inDate("movedIn",(p&&p.movedIn)||(!p?"":"")))+
   '</div>'+(u&&u.kind==="family"?'<div style="margin-top:10px"><button type="button" class="btn ghost sm" data-open-unit="'+esc(u.key)+'">Open the '+esc(u.name)+' card →</button></div>':'')+'</div>';
@@ -1509,15 +1646,9 @@ $("saveBtn").addEventListener("click", function(){
   }).catch(function(e){ alert("Save failed: "+(e.code||e.message)); }).finally(function(){ $("saveBtn").disabled=false; });
 });
 $("deleteBtn").addEventListener("click", function(){
-  if(!editing||!editing.id) return;
-  if(editing.kind==="family"){
-    const u=units().byKey[editing.unitKey];
-    if(!confirm("Delete the "+(u?u.name:"family")+" card? Its members stay in the tracker as singles.")) return;
-    const ids=(u?u.members:[]).map(function(p){return p.id;});
-    const b=writeBatch(db); ids.forEach(function(id){ b.set(doc(db,COL,id),{household:"",updated:todayStr()},{merge:true}); }); b.delete(doc(db,COL,editing.id));
-    b.commit().then(function(){ closeModal(); toast("Family card deleted"); }).catch(function(e){ alert("Delete failed: "+(e.code||e.message)); });
-    return;
-  }
+  if(!editing) return;
+  if(editing.kind==="family"){ openDeleteFamily(editing.unitKey); return; }
+  if(!editing.id) return;
   if(confirm("Remove this member from the tracker? Their milestones stay in History.")) removeMember(editing.id).then(function(){ closeModal(); toast("Removed"); }).catch(function(e){ alert("Delete failed: "+(e.code||e.message)); });
 });
 function closeModal(){ overlay.classList.remove("show"); editing=null; }
@@ -1535,7 +1666,7 @@ function openUnit(key){
   if(u.kind==="single"){ openPerson(u.rec.id); return; }
   const r=u.rec||{};
   editing={kind:"family",id:r.id||null,orig:Object.assign({},r),unitKey:key,origName:u.name};
-  $("modalTitle").textContent=u.name; $("deleteBtn").style.visibility=r.id?"visible":"hidden";
+  $("modalTitle").textContent=u.name; $("deleteBtn").style.visibility="visible"; $("deleteBtn").textContent="Delete family";
   let h='<div class="msec"><div class="grid2">'+fld("Family name",inText("name",u.name))+fld("Phone",inText("phone",r.phone))+fld("Address",inText("address",r.address),true)+'</div></div>';
   const others=units().list.filter(function(x){ return x.kind==="family" && x.key!==key; });
   h+='<div class="msec"><h4>Members</h4><div class="hint">Tap a name to edit. Tick people to move them to another family, a new family of their own, or make them single.</div><div class="memlist">'+(u.members.map(function(p){ const v=norm(p);
@@ -1685,6 +1816,26 @@ function openNewFamily(){
     batchWrite(COL,recs).then(function(){ closeSmall(); toast(fam+" added with "+pl(people.length,"person")); setTimeout(function(){ const u=units().byKey[lower(fam)]; if(u) openUnit(u.key); },450); })
       .catch(function(e){ toast("Could not save: "+(e.code||e.message)); $("nfSave").disabled=false; });
   };
+}
+/* Delete a family card — works for every family, including ones made with "Assign people to a family". */
+function openDeleteFamily(key){
+  const u=units().byKey[key]; if(!u) return;
+  const n=u.members.length;
+  openSmall("Delete "+u.name,
+    '<p style="font-size:13.5px;margin-bottom:10px">'+(n?"This family has "+pl(n,"member")+": "+u.members.map(function(p){return esc(p.name);}).join(", ")+".":"This family card has no members.")+'</p>'+
+    (n?'<p class="hint">Choose what happens to them. Milestones in History are kept either way.</p>':''),
+    '<button class="btn ghost" id="dfCancel">Cancel</button><div class="row">'+
+      (n?'<button class="btn ghost" id="dfKeep">Delete card, keep members</button><button class="btn danger" id="dfAll">Delete family and members</button>':'<button class="btn danger" id="dfKeep">Delete card</button>')+'</div>');
+  $("dfCancel").onclick=closeSmall;
+  function run(withMembers){
+    const b=writeBatch(db), today=todayStr();
+    u.members.forEach(function(p){ if(withMembers) b.delete(doc(db,COL,p.id)); else b.set(doc(db,COL,p.id),{household:"",updated:today},{merge:true}); });
+    if(u.rec) b.delete(doc(db,COL,u.rec.id));
+    b.commit().then(function(){ closeSmall(); closeModal(); toast(withMembers?u.name+" and its members deleted":u.name+" deleted — members kept as singles"); })
+      .catch(function(e){ alert("Delete failed: "+(e.code||e.message)); });
+  }
+  $("dfKeep").onclick=function(){ run(false); };
+  const all=$("dfAll"); if(all) all.onclick=function(){ if(confirm("Permanently delete "+u.name+" and all "+pl(n,"member")+"? This can't be undone.")) run(true); };
 }
 function openContact(key){
   const u=units().byKey[key]; if(!u) return;
