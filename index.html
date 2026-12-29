@@ -831,7 +831,7 @@ function units(){
     u.log=Array.isArray(r.log)?r.log:[];
     u.movedIn=[r.movedIn||""].concat(u.members.map(function(p){return p.movedIn||"";})).filter(function(d){return d&&!isNaN(parseD(d));}).sort(function(a,b){return parseD(a)-parseD(b);}).pop()||"";
     u.stype=u.kind==="single"?singleType(u.rec):"";
-    u.seal=u.kind==="family"?sealOf(r):"";
+    u.seal=(u.kind==="family"||isWidowed(r))?sealOf(r):"";
     // "active" = someone is on a temple path, the family is preparing to be sealed, or a next step has been set
     u.active = u.members.some(function(p){ return norm(p).onTemplePath; }) || u.seal==="prep" || u.seal==="date" || !!u.nextStep;
     u.members.sort(function(a,b){ const ra=relOf(a)?RELATIONS.indexOf(relOf(a)):99, rb=relOf(b)?RELATIONS.indexOf(relOf(b)):99;
@@ -1023,7 +1023,7 @@ function pathPill(v){ if(v.type==="Child") return '<span class="pill p-grey">Chi
   if(v.path==="first") t+=" · "+FIRST_STAGES[v.firstStage]; if(v.path==="return") t+=" · "+RETURN_STAGES[v.returnStage];
   return '<span class="pill '+P.pill+'">'+esc(t)+'</span>'; }
 function mini4(v){ const pct=Math.round(v.found/15*100); return '<span class="mini4" title="4-generation chart: '+v.found+' of 15 found, '+v.done+' with ordinances done"><span class="bar"><i class="'+(v.found===15?"full":"")+'" style="width:'+pct+'%"></i></span>'+v.found+'/15</span>'; }
-function sealPill(u){ if(u.kind!=="family"||!u.seal||u.seal==="none") return ""; const c={prep:"p-gold",date:"p-sky",sealed:"p-ok"}[u.seal]; return '<span class="pill '+c+'">'+esc(SEAL_OPTS[u.seal])+'</span>'; }
+function sealPill(u){ if(!u.seal||u.seal==="none") return ""; const c={prep:"p-gold",date:"p-sky",sealed:"p-ok"}[u.seal]; return '<span class="pill '+c+'">'+esc(SEAL_OPTS[u.seal])+'</span>'; }
 function dueLabel(s){ const d=daysUntil(s); if(d===null) return ""; if(d<0) return pl(-d,"day")+" overdue"; if(d===0) return "today"; if(d===1) return "tomorrow"; return "in "+pl(d,"day"); }
 function unitCard(u){
   const people=u.members.map(function(p){ const v=norm(p);
@@ -1400,7 +1400,9 @@ function renderKpi(){
   h+='<div class="kpisec"><div class="sect">Families &amp; sealing</div><div class="meters">'+
     meter("Sealed",sealC("sealed"),fams.length,"var(--ok)")+meter("Sealing date set",sealC("date"),fams.length,"var(--sky)")+
     meter("Preparing to be sealed",sealC("prep"),fams.length,"var(--gold)")+meter("Not yet / not applicable",sealC("none"),fams.length,"#9aa3ae")+
-    meter("Not set yet",sealC(""),fams.length,"#d6d0c2")+'</div></div>';
+    meter("Not set yet",sealC(""),fams.length,"#d6d0c2")+
+    (function(){ const w=data.filter(function(p){return isIndiv(p)&&isWidowed(p)&&!(p.household||"").trim();}); if(!w.length) return "";
+      return meter("Widows & widowers on their own — sealed",L(w.filter(function(p){return p.sealStatus==="sealed";})),w.length,"var(--ok)"); })()+'</div></div>';
 
   // 5. Temple prep course
   const inCourse=firsts.filter(function(v){return v.lessons.length>0&&v.lessons.length<7;});
@@ -1583,6 +1585,10 @@ function openPerson(id,prefillHousehold){
     fld("Membership records",inSel("recordsStatus",RECORDS,(p&&p.recordsStatus)||""))+
   '</div>'+(p&&u&&u.kind==="single"?'<div style="margin-top:10px"><button type="button" class="btn gold sm" data-add-to-single="'+esc(p.id)+'">+ Add a family member who lives with them</button></div>':'')+(u&&u.kind==="family"?'<div style="margin-top:10px"><button type="button" class="btn ghost sm" data-open-unit="'+esc(u.key)+'">Open the '+esc(u.name)+' card →</button></div>':'')+'</div>';
 
+  // widow / widower on their own card: sealing lives on the person
+  if(single) h+='<div class="msec cond" id="widSeal"><h4>Sealing</h4><div class="hint">For a widow or widower — were they sealed to their spouse?</div><div class="grid2">'+
+    fld("Status",inSel("sealStatus",Object.keys(SEAL_OPTS).map(function(k){return [k,SEAL_OPTS[k]];}),(p&&p.sealStatus)||""))+
+    fld("Sealing date",inDate("sealDate",p&&p.sealDate))+fld("Temple",inText("sealTemple",p&&p.sealTemple,"e.g. Jordan River Utah"))+'</div></div>';
   // temple journey
   h+='<div class="msec" id="templeSec"><h4>Temple</h4><div class="hint" id="templeHint">Recommend status, then the path that fits them now.</div>'+
     '<div class="grid2" style="margin-bottom:14px">'+fld("Temple recommend",inSel("recStatus",v.type==="Youth"?REC_OPTS_YOUTH.concat((p&&p.recStatus==="active")?[["active","Active recommend"]]:[]):REC_OPTS,(p&&p.recStatus)||""))+fld("Recommend expires",inDate("recExpires",(p&&p.recExpires)||""))+'</div>'+
@@ -1636,6 +1642,7 @@ function updatePathUI(){
     else { if(ms.value==="Youth"||ms.value==="Child") ms.value=""; ms.disabled=false; ms.title=""; }
     Array.from(ms.options).forEach(function(o){ if(o.value==="Youth"||o.value==="Child") o.hidden=(o.value!==t); });
   }
+  const ws=$("widSeal"); if(ws&&ms){ const s=ms.value; ws.classList.toggle("hidden", !(s==="Widow"||s==="Widower"||s==="Widowed")); }
   // youth: recommend + friend group only (no endowment path)
   const pa=$("pathArea"); if(pa) pa.style.display=(t==="Youth")?"none":"";
   if(t==="Youth") modalBody.querySelectorAll(".cond[data-when]").forEach(function(c){ c.classList.add("hidden"); });
@@ -1658,7 +1665,7 @@ modalBody.addEventListener("click", function(e){
   const sn=e.target.closest("[data-share-now]");
   if(sn){ shareFromEditor(sn.dataset.shareNow); return; }
 });
-modalBody.addEventListener("change", function(e){ if(e.target.matches('[data-k="personType"]')) updatePathUI(); });
+modalBody.addEventListener("change", function(e){ if(e.target.matches('[data-k="personType"],[data-k="maritalStatus"]')) updatePathUI(); });
 
 /* Collect visible fields. Fields of a path that isn't chosen are left as they were (not erased),
    so switching a path back and forth never loses dates. */
@@ -2006,6 +2013,8 @@ function syncAutoLedger(full,prev){
   if(v.found===15 && !exC && (!pv || pv.found<15)) setAuto(jobs,id,name,"chart4",true,"4-Generation Chart Complete",todayStr(),"");
   else if(v.found<15 && exC) setAuto(jobs,id,name,"chart4",false);
   if(v.namesTaken>0 && (!pv || pv.namesTaken===0)) setAuto(jobs,id,name,"names1",true,"First Names Taken to the Temple",todayStr(),pl(v.namesTaken,"name"));
+  if(!(full.household||"").trim() && (full.sealStatus!==undefined || (prev&&prev.sealStatus!==undefined)))
+    setAuto(jobs,id,name,"seal", isWidowed(full)&&full.sealStatus==="sealed", "Sealing", full.sealDate, full.sealTemple||"");
   if(prev && prev.name && prev.name!==name) ledger.forEach(function(e){ if(e.memberId===id && e.name!==name) jobs.push(setDoc(doc(db,LEDGER,e.id),{name:name},{merge:true})); });
   return Promise.all(jobs);
 }
