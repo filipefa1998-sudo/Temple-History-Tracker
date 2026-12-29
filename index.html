@@ -728,12 +728,14 @@ function recPill(p){
   return ' <span class="pill '+cls+'" title="Temple recommend'+(p.recExpires?" · expires "+esc(fmtDate(p.recExpires)):"")+'">'+esc(txt)+'</span>';
 }
 function relTag(p){ const r=relOf(p); return r?' <small style="color:var(--gold-deep);font-weight:600">'+esc(r)+'</small>':''; }
+const MARITAL_KIDS=[["Youth","Youth (11–17)"],["Child","Child (under 11)"]];
 const MARITAL=[["","Not set"],["Married","Married"],["YSA","Single adult (YSA, 18–30)"],["Single","Single adult (31+, never married)"],["Divorced","Divorced"],["Widow","Widow"],["Widower","Widower"]];
 /* Who counts as a "single" for the Singles list: YSA and divorced only. Age 18–30 living alone counts as YSA unless a status says otherwise. */
 function isWidowed(p){ const s=p.maritalStatus||""; return s==="Widow"||s==="Widower"||s==="Widowed"; }
 /* A person's single status, wherever they live: YSA, Single (31+), or Divorced.
    Someone 18–30 with no status who isn't a husband or wife counts as YSA. */
 function personSingle(p){
+  if((p.personType||"Adult")!=="Adult") return "";      // youth and children are never counted as singles
   const s=p.maritalStatus||"";
   if(s==="YSA"||s==="Single"||s==="Divorced") return s;
   if(s) return "";
@@ -1557,7 +1559,7 @@ function openPerson(id,prefillHousehold){
     fld("Relationship in the home",inSel("relation",[["","Not set"]].concat(RELATIONS.map(function(r){return [r,r];})),(p&&p.relation)||""))+
     fld("Age group",inSel("personType",PERSON_TYPES,v.type))+
     fld("Temple &amp; FH calling",inSel("consultant",ROLES,v.role))+
-    fld("Status",inSel("maritalStatus",(p&&p.maritalStatus==="Widowed")?MARITAL.concat([["Widowed","Widowed"]]):MARITAL,(p&&p.maritalStatus)||""))+
+    fld("Status",inSel("maritalStatus",((p&&p.maritalStatus==="Widowed")?MARITAL.concat([["Widowed","Widowed"]]):MARITAL).concat(MARITAL_KIDS),(p&&p.maritalStatus)||""))+
     fld("Birth year",inNum("birthYear",(p&&p.birthYear)||""))+
     fld("Moved into the ward",inDate("movedIn",(p&&p.movedIn)||(!p?"":"")))+
   '</div>'+(p&&u&&u.kind==="single"?'<div style="margin-top:10px"><button type="button" class="btn gold sm" data-add-to-single="'+esc(p.id)+'">+ Add a family member who lives with them</button></div>':'')+(u&&u.kind==="family"?'<div style="margin-top:10px"><button type="button" class="btn ghost sm" data-open-unit="'+esc(u.key)+'">Open the '+esc(u.name)+' card →</button></div>':'')+'</div>';
@@ -1608,6 +1610,13 @@ function updatePathUI(){
   modalBody.querySelectorAll(".cond[data-when]").forEach(function(c){ c.classList.toggle("hidden", c.dataset.when.split(",").indexOf(pv)<0); });
   const t=(modalBody.querySelector('[data-k="personType"]')||{}).value;
   const ts=$("templeSec"); if(ts) ts.style.display=(t==="Child")?"none":"";
+  // Youth / Child age group sets the Status to match (and locks it); back to Adult clears it
+  const ms=modalBody.querySelector('[data-k="maritalStatus"]');
+  if(ms){
+    if(t==="Youth"||t==="Child"){ ms.value=t; ms.disabled=true; ms.title="Set by the age group"; }
+    else { if(ms.value==="Youth"||ms.value==="Child") ms.value=""; ms.disabled=false; ms.title=""; }
+    Array.from(ms.options).forEach(function(o){ if(o.value==="Youth"||o.value==="Child") o.hidden=(o.value!==t); });
+  }
   // youth: recommend + friend group only (no endowment path)
   const pa=$("pathArea"); if(pa) pa.style.display=(t==="Youth")?"none":"";
   if(t==="Youth") modalBody.querySelectorAll(".cond[data-when]").forEach(function(c){ c.classList.add("hidden"); });
@@ -1841,6 +1850,7 @@ function openNewFamily(){
     if(!people.length){ toast("Add at least one person."); return; }
     const recs=[{id:newId("h"),name:fam,recordType:"Household",v2:true,updated:today,phone:$("nfPhone").value.trim(),address:$("nfAddr").value.trim(),movedIn:moved}];
     people.forEach(function(x){ const r={id:newId("m"),name:x.name,recordType:"Individual",household:fam,personType:x.type,v2:true,templePath:"",lessons:[],chart:"000000000000000",updated:today};
+      if(x.type==="Youth"||x.type==="Child") r.maritalStatus=x.type;
       if(/^\d{4}$/.test(x.year)) r.birthYear=x.year; if(x.rel) r.relation=x.rel; recs.push(r); });
     $("nfSave").disabled=true;
     batchWrite(COL,recs).then(function(){ closeSmall(); toast(fam+" added with "+pl(people.length,"person")); setTimeout(function(){ const u=units().byKey[lower(fam)]; if(u) openUnit(u.key); },450); })
@@ -2286,6 +2296,10 @@ function planDirectory(dir){
       const p=m.match, ch={};
       if((p.household||"").trim()!==target) ch.household=target;
       if(m.dp.age!==null && m.dp.type && norm(p).type!==m.dp.type) ch.personType=m.dp.type;
+      if(m.dp.age!==null && m.dp.type){
+        if(m.dp.type!=="Adult" && (p.maritalStatus||"")!==m.dp.type) ch.maritalStatus=m.dp.type;
+        else if(m.dp.type==="Adult" && (p.maritalStatus==="Youth"||p.maritalStatus==="Child")) ch.maritalStatus="";
+      }
       if(m.dp.phone && m.dp.phone!==(p.phone||"")) ch.phone=m.dp.phone;
       if(m.dp.age!==null && m.dp.age!==undefined){ const by=String(new Date().getFullYear()-m.dp.age); if(String(p.birthYear||"")!==by && !p.birthYear) ch.birthYear=by; }
       if(p.movedOut) ch.movedOut="";
@@ -2374,6 +2388,7 @@ async function applyDirectory(){
         const dp=mm.dp, r=dp.row||[], map=dirPlan.dir.map;
         const rec={id:newId("m"),name:dp.n.display,recordType:"Individual",household:fam,personType:dp.type,v2:true,templePath:"",lessons:[],chart:"000000000000000",updated:today,importId:iid,importLabel:label};
         if(dp.age!==null && dp.age!==undefined) rec.birthYear=String(new Date().getFullYear()-dp.age);
+        if(dp.type==="Youth"||dp.type==="Child") rec.maritalStatus=dp.type;
         if(dp.phone) rec.phone=dp.phone;
         const unknown=[];
         ["prepStatus","endowmentStatus","submitting","indexing","consultant","notes"].forEach(function(k){
