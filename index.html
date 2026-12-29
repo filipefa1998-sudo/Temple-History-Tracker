@@ -721,8 +721,10 @@ const MEMBERSHIP=[["","Member of the Church"],["friend","Friend — not a member
 const RECORDS=[["","Records are in the ward"],["notin","Records not in the ward yet"],["requested","Records requested — waiting"]];
 function isFriend(p){ return (p&&p.membership)==="friend"; }
 function isMember(p){ return !isFriend(p); }
-function recordsPill(r){ const s=(r&&r.recordsStatus)||""; if(!s) return "";
-  return '<span class="pill '+(s==="notin"?"p-danger":"p-warn")+'" title="Membership records">'+(s==="notin"?"Records not in ward":"Records requested")+'</span>'; }
+function recordsPill(p){ const s=(p&&p.recordsStatus)||""; if(!s) return "";
+  return ' <span class="pill '+(s==="notin"?"p-danger":"p-warn")+'" title="This person\'s membership records">'+(s==="notin"?"Records not in ward":"Records requested")+'</span>'; }
+function hasRecIssue(p){ return isIndiv(p) && !!p.recordsStatus; }
+function movedTag(p){ const d=daysUntil(p.movedIn); return (d!==null&&d>=-90)?' <span class="pill p-sky" title="Moved in '+esc(fmtDate(p.movedIn,true))+'">New</span>':''; }
 function recPill(p){
   if(norm(p).type==="Child") return "";
   if(isFriend(p)) return "";
@@ -827,7 +829,7 @@ function units(){
     const r=u.rec||{};
     u.helper=r.helper||""; u.nextStep=r.nextStep||""; u.followUp=r.followUp||""; u.lastContact=r.lastContact||"";
     u.log=Array.isArray(r.log)?r.log:[];
-    u.movedIn=r.movedIn||"";
+    u.movedIn=[r.movedIn||""].concat(u.members.map(function(p){return p.movedIn||"";})).filter(function(d){return d&&!isNaN(parseD(d));}).sort(function(a,b){return parseD(a)-parseD(b);}).pop()||"";
     u.stype=u.kind==="single"?singleType(u.rec):"";
     u.seal=u.kind==="family"?sealOf(r):"";
     // "active" = someone is on a temple path, the family is preparing to be sealed, or a next step has been set
@@ -1025,11 +1027,11 @@ function sealPill(u){ if(u.kind!=="family"||!u.seal||u.seal==="none") return "";
 function dueLabel(s){ const d=daysUntil(s); if(d===null) return ""; if(d<0) return pl(-d,"day")+" overdue"; if(d===0) return "today"; if(d===1) return "tomorrow"; return "in "+pl(d,"day"); }
 function unitCard(u){
   const people=u.members.map(function(p){ const v=norm(p);
-    return '<div class="prow" data-person="'+esc(p.id)+'"><span class="pn">'+esc(p.name||"—")+relTag(p)+statusTag(p)+(v.type!=="Adult"?' <small style="color:var(--muted);font-weight:400">'+esc(v.type)+'</small>':'')+'</span>'+recPill(p)+pathPill(v)+mini4(v)+'</div>'; }).join("");
+    return '<div class="prow" data-person="'+esc(p.id)+'"><span class="pn">'+esc(p.name||"—")+relTag(p)+statusTag(p)+recordsPill(p)+movedTag(p)+(v.type!=="Adult"?' <small style="color:var(--muted);font-weight:400">'+esc(v.type)+'</small>':'')+'</span>'+recPill(p)+pathPill(v)+mini4(v)+'</div>'; }).join("");
   const due=u.followUp?'<span class="pill '+(daysUntil(u.followUp)<0?"p-danger":"p-sky")+'">'+esc(fmtDate(u.followUp,true))+'</span>':'';
   return '<div class="card ucard" data-unit="'+esc(u.key)+'"><div class="uhead"><div><div class="uname">'+esc(u.name||"—")+'</div>'+
     '<div class="umeta">'+(u.kind==="family"?pl(u.members.length,"member"):u.stype?"Single · "+SINGLE_LABEL[u.stype]:"Lives alone"+(u.rec.maritalStatus?" · "+esc(u.rec.maritalStatus.toLowerCase()):""))+
-      (u.movedIn&&daysUntil(u.movedIn)>=-90?' · <span style="color:var(--ok)">moved in '+esc(fmtDate(u.movedIn,true))+'</span>':'')+(u.helper?' · helper: <b>'+esc(u.helper)+'</b>':' · <span style="color:var(--warn)">no helper yet</span>')+'</div></div>'+'<div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">'+recordsPill(u.rec)+sealPill(u)+'</div></div>'+
+      (u.movedIn&&daysUntil(u.movedIn)>=-90?' · <span style="color:var(--ok)">moved in '+esc(fmtDate(u.movedIn,true))+'</span>':'')+(u.helper?' · helper: <b>'+esc(u.helper)+'</b>':' · <span style="color:var(--warn)">no helper yet</span>')+'</div></div>'+sealPill(u)+'</div>'+
     (u.kind==="family"?'<div class="people">'+(people||'<div class="hint">No members linked yet.</div>')+'</div>':
       '<div class="people">'+people.replace('data-person','data-x')+'</div>')+
     '<div class="ufoot"><span class="next">'+(u.nextStep?'<b>Next:</b> '+esc(u.nextStep):'<b>Next:</b> <i style="color:var(--muted)">not set</i>')+'</span>'+due+
@@ -1103,7 +1105,7 @@ const PEOPLE_FILTERS=[
   ["single31","Single adults (31+)",function(u){return u.members.some(function(p){return personSingle(p)==="Single";});}],
   ["divorced","Divorced",function(u){return u.members.some(function(p){return personSingle(p)==="Divorced";});}],
   ["friends","Friends (not members)",function(u){return u.members.some(isFriend);}],
-  ["records","Records not in ward / requested",function(u){return !!(u.rec&&u.rec.recordsStatus);}],
+  ["records","Records not in ward / requested",function(u){return u.members.some(hasRecIssue);}],
   ["movedin","Moved in (90 days)",function(u){ const d=daysUntil(u.movedIn); return d!==null&&d>=-90; }],
   ["due","Follow-up due",function(u){ const d=daysUntil(u.followUp); return d!==null&&d<=7; }],
   ["nohelper","No helper",function(u){return u.active&&!u.helper;}],
@@ -1304,7 +1306,7 @@ function kpiCharts(){
     kpi(pctOf(helped,active.length)+"%","On a path and have a helper","")+
     kpi(L(wid),"Widows & widowers","","people:widowed")+
     kpi(L(all.filter(isFriend)),"Friends (not members)","")+
-    kpi(L(U.filter(function(u){return !!(u.rec&&u.rec.recordsStatus);})),"Records not in ward or requested","warn")+'</div>';
+    kpi(L(all.filter(hasRecIssue)),"Records not in ward or requested","warn")+'</div>';
 
   // chart 1: household makeup
   const hm=[{label:"Families",n:L(fams),c:CAT[0]},{label:"Single (YSA & 31+)",n:L(sgl.filter(function(u){return u.stype==="YSA"||u.stype==="Single";})),c:CAT[1]},
@@ -1578,7 +1580,7 @@ function openPerson(id,prefillHousehold){
     fld("Birth year",inNum("birthYear",(p&&p.birthYear)||""))+
     fld("Moved into the ward",inDate("movedIn",(p&&p.movedIn)||(!p?"":"")))+
     fld("Membership",inSel("membership",MEMBERSHIP,(p&&p.membership)||""))+
-    (single?fld("Membership records",inSel("recordsStatus",RECORDS,(p&&p.recordsStatus)||"")):'')+
+    fld("Membership records",inSel("recordsStatus",RECORDS,(p&&p.recordsStatus)||""))+
   '</div>'+(p&&u&&u.kind==="single"?'<div style="margin-top:10px"><button type="button" class="btn gold sm" data-add-to-single="'+esc(p.id)+'">+ Add a family member who lives with them</button></div>':'')+(u&&u.kind==="family"?'<div style="margin-top:10px"><button type="button" class="btn ghost sm" data-open-unit="'+esc(u.key)+'">Open the '+esc(u.name)+' card →</button></div>':'')+'</div>';
 
   // temple journey
@@ -1734,8 +1736,7 @@ function openUnit(key){
     '<div class="row" style="margin-top:10px;gap:8px"><button type="button" class="btn ghost sm" data-add-member="1">+ Add a new person</button>'+
     '<input type="text" id="addExisting" list="peopleOptions" placeholder="…or add someone already in the tracker" style="flex:1;min-width:200px"><button type="button" class="btn ghost sm" id="addExistingGo">Add</button></div>'+
     '<datalist id="peopleOptions">'+data.filter(function(p){ return isIndiv(p) && lower(p.household)!==lower(u.name); }).map(function(p){ return '<option value="'+esc(p.name)+'">'+esc(p.household||"single")+'</option>'; }).join("")+'</datalist></div>';
-  h+='<div class="msec"><div class="grid2">'+fld("Moved into the ward",inDate("movedIn",r.movedIn))+fld("Membership records",inSel("recordsStatus",RECORDS,r.recordsStatus||""))+'</div>'+
-    '<div class="hint" style="margin-top:6px">Mark families whose membership records haven\'t moved into the ward yet, or have been requested, so the clerk can follow up.</div></div>';
+  h+='<div class="msec"><div class="grid2">'+fld("Moved into the ward",inDate("movedIn",r.movedIn))+'</div><div class="hint" style="margin-top:6px">Membership records are set on each person — open their name.</div></div>';
   h+='<div class="msec"><h4>Sealing</h4><div class="hint">For the family as a whole.</div><div class="grid2">'+
     fld("Status",inSel("sealStatus",Object.keys(SEAL_OPTS).map(function(k){return [k,SEAL_OPTS[k]];}),r.sealStatus||""))+
     fld("Sealing date",inDate("sealDate",r.sealDate))+fld("Temple",inText("sealTemple",r.sealTemple,"e.g. Jordan River Utah"))+'</div></div>';
@@ -1937,7 +1938,7 @@ function openList(key,title){
     people.forEach(function(p){ const u=unitOf(p); const g=u&&u.kind==="family"?u.name:"Singles & living alone"; if(!groups[g]){ groups[g]=[]; order.push(g); } groups[g].push(p); });
     order.sort(function(a,b){ return a==="Singles & living alone"?1:b==="Singles & living alone"?-1:a.localeCompare(b); });
     body+=order.map(function(g){ return '<div class="hint" style="font-weight:700;color:var(--ink);margin:10px 0 5px">'+esc(g)+'</div><div class="memlist">'+groups[g].sort(function(a,b){return (a.name||"").localeCompare(b.name||"");}).map(function(p){ const v=norm(p);
-      return '<div class="memrow" data-lperson="'+esc(p.id)+'"><span class="pn">'+esc(p.name||"—")+relTag(p)+statusTag(p)+'</span>'+recPill(p)+(v.type!=="Child"?pathPill(v):'')+'</div>'; }).join("")+'</div>'; }).join("");
+      return '<div class="memrow" data-lperson="'+esc(p.id)+'"><span class="pn">'+esc(p.name||"—")+relTag(p)+statusTag(p)+recordsPill(p)+movedTag(p)+'</span>'+recPill(p)+(v.type!=="Child"?pathPill(v):'')+'</div>'; }).join("")+'</div>'; }).join("");
   }
   openSmall(title+" ("+arr.length+")", body, '<span class="hint">Tap a name to open it.</span><button class="btn ghost" id="lsClose">Close</button>');
   $("lsClose").onclick=closeSmall;
