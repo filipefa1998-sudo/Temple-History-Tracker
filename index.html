@@ -232,6 +232,9 @@
   [data-tip]{cursor:default}
   .tip{position:fixed;z-index:90;background:var(--ink);color:#fff;font-size:12px;padding:6px 9px;border-radius:8px;pointer-events:none;opacity:0;transition:opacity .1s;max-width:240px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
   .tip.show{opacity:1}
+  .kpi[data-list],.meter.tap,.hbar.tap,.legend .tap,.sbar i[data-list]{cursor:pointer}
+  .kpi[data-list]:hover{border-color:var(--gold-line);box-shadow:0 6px 20px rgba(60,72,90,.12)}
+  .meter.tap:hover .ml,.hbar.tap:hover .t,.legend .tap:hover{color:var(--gold-deep);text-decoration:underline}
   /* modal */
   .overlay{position:fixed;inset:0;background:rgba(44,66,96,.38);display:none;align-items:flex-start;justify-content:center;z-index:40;padding:22px 12px;overflow:auto}
   .overlay.show{display:flex}
@@ -696,7 +699,7 @@ function isHouse(p){ return p.recordType==="Household"; }
 function isIndiv(p){ return !isHouse(p); }
 function lower(s){ return String(s||"").trim().toLowerCase(); }
 function ageOf(p){ const y=parseInt(p.birthYear,10); return isNaN(y)?null:(new Date().getFullYear()-y); }
-const RELATIONS=["Head of household","Husband","Wife","Child","Nephew","Niece","Cousin","Aunt","Uncle","Friend","Grandparent","Grandchild","Parent","Brother","Sister","In-law","Other relative"];
+const RELATIONS=["Head of household","Husband","Wife","Mom","Dad","Son","Daughter","Child","Nephew","Niece","Cousin","Aunt","Uncle","Friend","Grandparent","Grandchild","Parent","Brother","Sister","In-law","Other relative"];
 function relOf(p){ return p.relation||""; }
 const REC_OPTS=[["","Not set"],["active","Active recommend"],["limited","Youth recommend (limited-use)"],["expired","Expired"],["none","Doesn't have one"]];
 const REC_OPTS_YOUTH=[["","Not set"],["limited","Youth recommend (limited-use)"],["expired","Expired"],["none","Doesn't have one"]];
@@ -718,17 +721,27 @@ function recPill(p){
   return ' <span class="pill '+cls+'" title="Temple recommend'+(p.recExpires?" · expires "+esc(fmtDate(p.recExpires)):"")+'">'+esc(txt)+'</span>';
 }
 function relTag(p){ const r=relOf(p); return r?' <small style="color:var(--gold-deep);font-weight:600">'+esc(r)+'</small>':''; }
-const MARITAL=[["","Not set"],["YSA","Single adult (YSA, 18–30)"],["Divorced","Divorced"],["Widow","Widow"],["Widower","Widower"],["Married","Married (spouse not in the ward or not a member)"],["Single","Single (31+, never married)"]];
+const MARITAL=[["","Not set"],["Married","Married"],["YSA","Single adult (YSA, 18–30)"],["Single","Single adult (31+, never married)"],["Divorced","Divorced"],["Widow","Widow"],["Widower","Widower"]];
 /* Who counts as a "single" for the Singles list: YSA and divorced only. Age 18–30 living alone counts as YSA unless a status says otherwise. */
 function isWidowed(p){ const s=p.maritalStatus||""; return s==="Widow"||s==="Widower"||s==="Widowed"; }
-function statusTag(p){ const s=p.maritalStatus||""; return isWidowed(p)?' <span class="pill p-grey">'+esc(s==="Widowed"?"Widowed":s)+'</span>':''; }
-function singleType(p){
+/* A person's single status, wherever they live: YSA, Single (31+), or Divorced.
+   Someone 18–30 with no status who isn't a husband or wife counts as YSA. */
+function personSingle(p){
   const s=p.maritalStatus||"";
-  if(s==="YSA"||s==="Divorced") return s;
+  if(s==="YSA"||s==="Single"||s==="Divorced") return s;
   if(s) return "";
+  const r=p.relation||""; if(r==="Husband"||r==="Wife"||r==="Mom"||r==="Dad") return "";
+  if((p.personType||"Adult")!=="Adult") return "";
   const a=ageOf(p); if(a!==null && a>=18 && a<=30) return "YSA";
   return "";
 }
+const SINGLE_LABEL={YSA:"YSA",Single:"Single adult",Divorced:"Divorced"};
+function statusTag(p){
+  const s=p.maritalStatus||"";
+  if(isWidowed(p)) return ' <span class="pill p-grey">'+esc(s==="Widowed"?"Widowed":s)+'</span>';
+  const t=personSingle(p); return t?' <span class="pill p-sky">'+SINGLE_LABEL[t]+'</span>':'';
+}
+function singleType(p){ return personSingle(p); }
 
 /* =====================================================================
    NORMALIZE — reads new fields, and maps older records into the new model
@@ -969,6 +982,7 @@ function gotoView(v){
 }
 document.querySelectorAll("nav.tabs button").forEach(function(b){ b.addEventListener("click", function(){ gotoView(b.dataset.view); }); });
 document.addEventListener("click", function(e){
+  const kl=e.target.closest("[data-list]"); if(kl && !e.target.closest(".modal")){ openList(kl.dataset.list, kl.dataset.title||""); return; }
   const g=e.target.closest("[data-go]"); if(g){ const parts=g.dataset.go.split(":"); gotoView(parts[0]); if(parts[0]==="people"&&parts[1]){ peopleFilter=parts[1]; renderPeople(); } return; }
   const pp=e.target.closest("[data-person]"); if(pp){ e.stopPropagation(); openPerson(pp.dataset.person); return; }
   const uu=e.target.closest("[data-unit]"); if(uu && !e.target.closest("[data-act]")){ openUnit(uu.dataset.unit); return; }
@@ -996,7 +1010,7 @@ function unitCard(u){
     return '<div class="prow" data-person="'+esc(p.id)+'"><span class="pn">'+esc(p.name||"—")+relTag(p)+statusTag(p)+(v.type!=="Adult"?' <small style="color:var(--muted);font-weight:400">'+esc(v.type)+'</small>':'')+'</span>'+recPill(p)+pathPill(v)+mini4(v)+'</div>'; }).join("");
   const due=u.followUp?'<span class="pill '+(daysUntil(u.followUp)<0?"p-danger":"p-sky")+'">'+esc(fmtDate(u.followUp,true))+'</span>':'';
   return '<div class="card ucard" data-unit="'+esc(u.key)+'"><div class="uhead"><div><div class="uname">'+esc(u.name||"—")+'</div>'+
-    '<div class="umeta">'+(u.kind==="family"?pl(u.members.length,"member"):u.stype?"Single · "+(u.stype==="YSA"?"YSA":"Divorced"):"Lives alone"+(u.rec.maritalStatus?" · "+esc(u.rec.maritalStatus.toLowerCase()):""))+
+    '<div class="umeta">'+(u.kind==="family"?pl(u.members.length,"member"):u.stype?"Single · "+SINGLE_LABEL[u.stype]:"Lives alone"+(u.rec.maritalStatus?" · "+esc(u.rec.maritalStatus.toLowerCase()):""))+
       (u.movedIn&&daysUntil(u.movedIn)>=-90?' · <span style="color:var(--ok)">moved in '+esc(fmtDate(u.movedIn,true))+'</span>':'')+(u.helper?' · helper: <b>'+esc(u.helper)+'</b>':' · <span style="color:var(--warn)">no helper yet</span>')+'</div></div>'+sealPill(u)+'</div>'+
     (u.kind==="family"?'<div class="people">'+(people||'<div class="hint">No members linked yet.</div>')+'</div>':
       '<div class="people">'+people.replace('data-person','data-x')+'</div>')+
@@ -1008,7 +1022,12 @@ function unitCard(u){
 /* =====================================================================
    THIS WEEK
    ===================================================================== */
-function kpi(n,l,cls,go){ return '<div class="kpi '+(cls||"")+'"'+(go?' data-go="'+go+'"':'')+'><div class="n">'+n+'</div><div class="l">'+l+'</div></div>'; }
+/* KPI lists: L(array) registers the people/families behind a number so tapping it shows their names. */
+let KL={}, KLn=0;
+function L(arr){ const k="k"+(++KLn); KL[k]=arr; return {n:arr.length,key:k}; }
+function listAttr(o,title){ return (o&&typeof o==="object"&&o.key)?' data-list="'+o.key+'" data-title="'+esc(String(title).replace(/<[^>]+>/g,""))+'"':''; }
+function numOf(o){ return (o&&typeof o==="object"&&o.key)?o.n:o; }
+function kpi(n,l,cls,go){ const la=listAttr(n,l); return '<div class="kpi '+(cls||"")+'"'+(la?la:(go?' data-go="'+go+'"':''))+'><div class="n">'+numOf(n)+'</div><div class="l">'+l+'</div></div>'; }
 function upcomingTemple(days){
   const out=[];
   data.filter(isIndiv).forEach(function(p){ const v=norm(p); if(v.path==="first"&&v.endowDate){ const d=daysUntil(v.endowDate); if(d!==null&&d>=0&&d<=days) out.push({d:v.endowDate,t:"Endowment",who:p.name,temple:v.endowTemple,person:p.id}); } });
@@ -1062,7 +1081,7 @@ let peopleFilter="all";
 const PEOPLE_FILTERS=[
   ["all","All",function(){return true;}],
   ["families","Families & households",function(u){return u.kind==="family"||!u.stype;}],
-  ["singles","Singles (YSA & divorced)",function(u){return u.kind==="single"&&!!u.stype;}],
+  ["singles","Singles (YSA, single adults & divorced)",function(u){return u.members.some(function(p){return !!personSingle(p);});}],
   ["movedin","Moved in (90 days)",function(u){ const d=daysUntil(u.movedIn); return d!==null&&d>=-90; }],
   ["due","Follow-up due",function(u){ const d=daysUntil(u.followUp); return d!==null&&d<=7; }],
   ["nohelper","No helper",function(u){return u.active&&!u.helper;}],
@@ -1197,8 +1216,9 @@ function groupByUnit(vs){
    KPIs — every aspect tracked
    ===================================================================== */
 function meter(label,n,total,color,sub){
+  const la=listAttr(n,label); n=numOf(n);
   const pct=total?Math.round(n/total*100):0;
-  return '<div class="meter"><div class="ml">'+esc(label)+(sub?'<small>'+esc(sub)+'</small>':'')+'</div><div class="mb"><i style="width:'+Math.min(100,pct)+'%;background:'+(color||"var(--gold)")+'"></i></div>'+
+  return '<div class="meter'+(la?' tap':'')+'"'+la+'><div class="ml">'+esc(label)+(sub?'<small>'+esc(sub)+'</small>':'')+'</div><div class="mb"><i style="width:'+Math.min(100,pct)+'%;background:'+(color||"var(--gold)")+'"></i></div>'+
     '<div class="mv">'+n+(total!==null&&total!==undefined?' <small>/ '+total+(total?' · '+pct+'%':'')+'</small>':'')+'</div></div>';
 }
 function countMeter(label,n,max,color,sub){ return meter(label,n,null,color,sub).replace('width:0%','width:'+(max?Math.round(n/max*100):0)+'%'); }
@@ -1207,16 +1227,17 @@ function countMeter(label,n,max,color,sub){ return meter(label,n,null,color,sub)
 const CAT=["#257de0","#f47230","#00b894","#f2a600","#ee7fac"];      // categorical, fixed order (validated)
 const ST={good:"#3f8660",bad:"#ad4545",none:"#9aa3ae",unset:"#d9d3c4",gold:"#b8913e",sky:"#4f86c2"};
 function pctOf(n,t){ return t?Math.round(n/t*100):0; }
-function stackBar(label,segs){
+function normSegs(a){ a.forEach(function(s){ if(s.n&&typeof s.n==="object"){ s.list=s.n.key; s.n=s.n.n; } }); return a; }
+function stackBar(label,segs){ normSegs(segs);
   const tot=segs.reduce(function(a,s){return a+s.n;},0);
   return '<div class="sbar-row"><div class="lbl">'+esc(label)+'<span>'+tot+'</span></div><div class="sbar" role="img" aria-label="'+esc(label)+': '+segs.map(function(s){return s.label+' '+s.n;}).join(', ')+'">'+
-    segs.filter(function(s){return s.n>0;}).map(function(s){ return '<i style="width:'+(tot?s.n/tot*100:0)+'%;background:'+s.c+'" data-tip="'+esc(s.label)+': '+s.n+' ('+pctOf(s.n,tot)+'%)"></i>'; }).join("")+'</div></div>';
+    segs.filter(function(s){return s.n>0;}).map(function(s){ return '<i style="width:'+(tot?s.n/tot*100:0)+'%;background:'+s.c+'" data-tip="'+esc(s.label)+': '+s.n+' ('+pctOf(s.n,tot)+'%)"'+(s.list?' data-list="'+s.list+'" data-title="'+esc(label+" — "+s.label)+'"':'')+'></i>'; }).join("")+'</div></div>';
 }
-function legend(segs,tot){ return '<div class="legend">'+segs.map(function(s){ return '<span><i style="background:'+s.c+'"></i>'+esc(s.label)+' <b>'+s.n+'</b>'+(tot?' ('+pctOf(s.n,tot)+'%)':'')+'</span>'; }).join("")+'</div>'; }
-function hbars(rows,color,asPct){
+function legend(segs,tot){ normSegs(segs); return '<div class="legend">'+segs.map(function(s){ return '<span'+(s.list?' class="tap" data-list="'+s.list+'" data-title="'+esc(s.label)+'"':'')+'><i style="background:'+s.c+'"></i>'+esc(s.label)+' <b>'+s.n+'</b>'+(tot?' ('+pctOf(s.n,tot)+'%)':'')+'</span>'; }).join("")+'</div>'; }
+function hbars(rows,color,asPct){ normSegs(rows);
   const max=Math.max(1,Math.max.apply(null,rows.map(function(r){return asPct?100:r.n;})));
   return rows.map(function(r){ const val=asPct?r.pct:r.n;
-    return '<div class="hbar" data-tip="'+esc(r.label)+': '+(asPct?r.pct+'% ('+r.n+' of '+r.of+')':r.n)+'"><div class="t">'+esc(r.label)+'</div><div class="b"><i style="width:'+Math.round(val/max*100)+'%;background:'+(r.c||color)+'"></i></div><div class="v">'+(asPct?val+'%':val)+'</div></div>'; }).join("");
+    return '<div class="hbar'+(r.list?' tap':'')+'"'+(r.list?' data-list="'+r.list+'" data-title="'+esc(r.label)+'"':'')+' data-tip="'+esc(r.label)+': '+(asPct?r.pct+'% ('+r.n+' of '+r.of+')':r.n)+'"><div class="t">'+esc(r.label)+'</div><div class="b"><i style="width:'+Math.round(val/max*100)+'%;background:'+(r.c||color)+'"></i></div><div class="v">'+(asPct?val+'%':val)+'</div></div>'; }).join("");
 }
 function colChart(rows,color,unit){
   const W=360,H=150,pl=26,pb=22,pt=14, n=rows.length, bw=(W-pl-6)/n, max=Math.max(1,Math.max.apply(null,rows.map(function(r){return r.n;})));
@@ -1259,25 +1280,25 @@ function kpiCharts(){
     kpi(pctOf(sealed,fams.length)+"%","Families sealed ("+sealed+" of "+fams.length+")","")+
     kpi(pctOf(onFs,fhP.length)+"%","On FamilySearch (adults & youth)","sky")+
     kpi(pctOf(helped,active.length)+"%","On a path and have a helper","")+
-    kpi(wid.length,"Widows & widowers","","people:widowed")+'</div>';
+    kpi(L(wid),"Widows & widowers","","people:widowed")+'</div>';
 
   // chart 1: household makeup
-  const hm=[{label:"Families",n:fams.length,c:CAT[0]},{label:"Single YSA",n:sgl.filter(function(u){return u.stype==="YSA";}).length,c:CAT[1]},
-    {label:"Divorced",n:sgl.filter(function(u){return u.stype==="Divorced";}).length,c:CAT[2]},
-    {label:"Widow / widower alone",n:sgl.filter(function(u){return !u.stype&&isWidowed(u.rec);}).length,c:CAT[3]},
-    {label:"Other living alone",n:sgl.filter(function(u){return !u.stype&&!isWidowed(u.rec);}).length,c:CAT[4]}];
+  const hm=[{label:"Families",n:L(fams),c:CAT[0]},{label:"Single (YSA & 31+)",n:L(sgl.filter(function(u){return u.stype==="YSA"||u.stype==="Single";})),c:CAT[1]},
+    {label:"Divorced",n:L(sgl.filter(function(u){return u.stype==="Divorced";})),c:CAT[2]},
+    {label:"Widow / widower alone",n:L(sgl.filter(function(u){return !u.stype&&isWidowed(u.rec);})),c:CAT[3]},
+    {label:"Other living alone",n:L(sgl.filter(function(u){return !u.stype&&!isWidowed(u.rec);})),c:CAT[4]}];
   const c1=chartCard("Households","How the ward's households are made up",stackBar("All households",hm)+legend(hm,U.length));
   // chart 2: recommends
-  const recSeg=function(list,isYouth){ return [{label:isYouth?"Youth recommend":"Active",n:list.filter(function(v){return isYouth?(rs(v)==="limited"||rs(v)==="active"):rs(v)==="active";}).length,c:ST.good},
-    {label:"Expired",n:list.filter(function(v){return rs(v)==="expired";}).length,c:ST.bad},{label:"Doesn't have one",n:list.filter(function(v){return rs(v)==="none";}).length,c:ST.none},
-    {label:"Not set",n:list.filter(function(v){return !rs(v);}).length,c:ST.unset}]; };
+  const recSeg=function(list,isYouth){ return [{label:isYouth?"Youth recommend":"Active",n:L(list.filter(function(v){return isYouth?(rs(v)==="limited"||rs(v)==="active"):rs(v)==="active";})),c:ST.good},
+    {label:"Expired",n:L(list.filter(function(v){return rs(v)==="expired";})),c:ST.bad},{label:"Doesn't have one",n:L(list.filter(function(v){return rs(v)==="none";})),c:ST.none},
+    {label:"Not set",n:L(list.filter(function(v){return !rs(v);})),c:ST.unset}]; };
   const ra=recSeg(adults,false), ry=recSeg(youth,true);
   const c2=chartCard("Temple recommends","Adults and youth by recommend status",stackBar("Adults",ra)+legend(ra,adults.length)+'<div style="height:10px"></div>'+stackBar("Youth",ry)+legend(ry,youth.length));
   // chart 3: first-time + returning pipeline
   const firsts=V.filter(function(v){return v.path==="first";}), rets=V.filter(function(v){return v.path==="return";});
   const c3=chartCard("Temple paths","How many people are at each step",
-    '<div class="hint" style="font-weight:700;color:var(--ink);margin:2px 0 4px">First time ('+firsts.length+')</div>'+hbars(FIRST_STAGES.map(function(s,i){ return {label:s,n:firsts.filter(function(v){return v.firstStage===i;}).length}; }),ST.gold)+
-    '<div class="hint" style="font-weight:700;color:var(--ink);margin:10px 0 4px">Returning ('+rets.length+')</div>'+hbars(RETURN_STAGES.map(function(s,i){ return {label:s,n:rets.filter(function(v){return v.returnStage===i;}).length}; }),ST.sky));
+    '<div class="hint" style="font-weight:700;color:var(--ink);margin:2px 0 4px">First time ('+firsts.length+')</div>'+hbars(FIRST_STAGES.map(function(s,i){ return {label:s,n:L(firsts.filter(function(v){return v.firstStage===i;}))}; }),ST.gold)+
+    '<div class="hint" style="font-weight:700;color:var(--ink);margin:10px 0 4px">Returning ('+rets.length+')</div>'+hbars(RETURN_STAGES.map(function(s,i){ return {label:s,n:L(rets.filter(function(v){return v.returnStage===i;}))}; }),ST.sky));
   // chart 4: milestones per quarter (last 8)
   const q=quarterOf(todayStr()); let qi=qIdx(q); const qs=[]; for(let k=0;k<8;k++){ const y=Math.floor((qi-1)/4), n=((qi-1)%4)+1; qs.unshift({label:y+" Q"+n,short:"Q"+n+" '"+String(y).slice(2)}); qi--; }
   qs.forEach(function(x){ x.n=ledger.filter(function(e){return quarterOf(e.date)===x.label;}).length; });
@@ -1306,47 +1327,47 @@ function renderKpi(){
   h+='<div class="kpisec"><div class="sect" style="margin-top:4px">Highlights &amp; charts</div>'+kpiCharts()+'</div>';
   // 1. Ward at a glance
   h+='<div class="kpisec"><div class="sect">Ward at a glance</div><div class="kpis">'+
-    kpi(all.length,"Members")+kpi(fams.length,"Families","","people:families")+kpi(singles.filter(function(u){return u.stype==="YSA";}).length,"Single YSA","sky","people:singles")+
-    kpi(singles.filter(function(u){return u.stype==="Divorced";}).length,"Divorced","sky","people:singles")+kpi(alone.filter(function(u){return !isWidowed(u.rec);}).length,"Living alone (other)")+kpi(all.filter(isWidowed).length,"Widows & widowers","","people:widowed")+
+    kpi(L(all),"Members")+kpi(L(fams),"Families","","people:families")+kpi(L(all.filter(function(p){return personSingle(p)==="YSA";})),"Single YSA (18–30)","sky")+kpi(L(all.filter(function(p){return personSingle(p)==="Single";})),"Single adults (31+)","sky")+
+    kpi(L(all.filter(function(p){return personSingle(p)==="Divorced";})),"Divorced","sky")+kpi(L(alone.filter(function(u){return !isWidowed(u.rec);})),"Living alone (other)")+kpi(L(all.filter(isWidowed)),"Widows & widowers","","people:widowed")+
     kpi(adults.length+" · "+youth.length+" · "+kids.length,"Adults · youth · children")+
-    kpi(U.filter(function(u){ const d=daysUntil(u.movedIn); return d!==null&&d>=-90; }).length,"Moved in (90 days)","ok","people:movedin")+'</div></div>';
+    kpi(L(U.filter(function(u){ const d=daysUntil(u.movedIn); return d!==null&&d>=-90; })),"Moved in (90 days)","ok","people:movedin")+'</div></div>';
 
   // widows & widowers
   const wid=all.filter(isWidowed);
   h+='<div class="kpisec"><div class="sect">Widows &amp; widowers</div>'+(wid.length?'<div class="meters">'+
-    meter("Widows",wid.filter(function(p){return p.maritalStatus==="Widow";}).length,wid.length,"var(--gold)")+
-    meter("Widowers",wid.filter(function(p){return p.maritalStatus==="Widower";}).length,wid.length,"var(--gold)")+
-    meter("Living alone",wid.filter(function(p){ const u=unitOf(p); return u&&u.kind==="single"; }).length,wid.length,"var(--sky)")+
-    meter("Living with family",wid.filter(function(p){ const u=unitOf(p); return u&&u.kind==="family"; }).length,wid.length,"var(--sky)")+
-    meter("Have a helper",wid.filter(function(p){ const u=unitOf(p); return u&&!!u.helper; }).length,wid.length,"var(--ok)")+
-    meter("Active temple recommend",wid.filter(function(p){return recState(p)==="active";}).length,wid.length,"var(--ok)")+'</div>':
+    meter("Widows",L(wid.filter(function(p){return p.maritalStatus==="Widow";})),wid.length,"var(--gold)")+
+    meter("Widowers",L(wid.filter(function(p){return p.maritalStatus==="Widower";})),wid.length,"var(--gold)")+
+    meter("Living alone",L(wid.filter(function(p){ const u=unitOf(p); return u&&u.kind==="single"; })),wid.length,"var(--sky)")+
+    meter("Living with family",L(wid.filter(function(p){ const u=unitOf(p); return u&&u.kind==="family"; })),wid.length,"var(--sky)")+
+    meter("Have a helper",L(wid.filter(function(p){ const u=unitOf(p); return u&&!!u.helper; })),wid.length,"var(--ok)")+
+    meter("Active temple recommend",L(wid.filter(function(p){return recState(p)==="active";})),wid.length,"var(--ok)")+'</div>':
     '<div class="empty">No one is marked as a widow or widower yet. Set it with the Status field on each person.</div>')+'</div>';
   // 2. Temple recommends
-  const aAct=adults.filter(function(v){return rs(v)==="active";}).length, aExp=adults.filter(function(v){return rs(v)==="expired";}).length,
-        aNone=adults.filter(function(v){return rs(v)==="none";}).length, aUnset=adults.filter(function(v){return !rs(v);}).length;
-  const yAct=youth.filter(function(v){return rs(v)==="limited"||rs(v)==="active";}).length, yExp=youth.filter(function(v){return rs(v)==="expired";}).length,
-        yNone=youth.filter(function(v){return rs(v)==="none";}).length, yUnset=youth.filter(function(v){return !rs(v);}).length;
-  const soon=all.filter(recExpiringSoon).length;
+  const aAct=adults.filter(function(v){return rs(v)==="active";}), aExp=adults.filter(function(v){return rs(v)==="expired";}),
+        aNone=adults.filter(function(v){return rs(v)==="none";}), aUnset=adults.filter(function(v){return !rs(v);});
+  const yAct=youth.filter(function(v){return rs(v)==="limited"||rs(v)==="active";}), yExp=youth.filter(function(v){return rs(v)==="expired";}),
+        yNone=youth.filter(function(v){return rs(v)==="none";}), yUnset=youth.filter(function(v){return !rs(v);});
+  const soon=all.filter(recExpiringSoon);
   h+='<div class="kpisec"><div class="sect">Temple recommends</div><div class="kpis">'+
-    kpi(aAct,"Adults with an active recommend","ok")+kpi(yAct,"Youth with a youth recommend","sky")+kpi(aExp+yExp,"Expired","danger","people:recsoon")+
-    kpi(soon,"Expiring in 60 days","warn","people:recsoon")+kpi(aUnset+yUnset,"Status not set yet","")+'</div>'+
-    '<div class="meters">'+meter("Adults — active recommend",aAct,adults.length,"var(--ok)")+meter("Adults — expired",aExp,adults.length,"var(--danger)")+
-    meter("Adults — don't have one",aNone,adults.length,"#9aa3ae")+meter("Adults — not set yet",aUnset,adults.length,"#d6d0c2")+
-    meter("Youth — youth recommend",yAct,youth.length,"var(--sky)")+meter("Youth — expired",yExp,youth.length,"var(--danger)")+
-    meter("Youth — don't have one",yNone,youth.length,"#9aa3ae")+meter("Youth — not set yet",yUnset,youth.length,"#d6d0c2")+'</div></div>';
+    kpi(L(aAct),"Adults with an active recommend","ok")+kpi(L(yAct),"Youth with a youth recommend","sky")+kpi(L(aExp.concat(yExp)),"Expired","danger","people:recsoon")+
+    kpi(L(soon),"Expiring in 60 days","warn","people:recsoon")+kpi(L(aUnset.concat(yUnset)),"Status not set yet","")+'</div>'+
+    '<div class="meters">'+meter("Adults — active recommend",L(aAct),adults.length,"var(--ok)")+meter("Adults — expired",L(aExp),adults.length,"var(--danger)")+
+    meter("Adults — don't have one",L(aNone),adults.length,"#9aa3ae")+meter("Adults — not set yet",L(aUnset),adults.length,"#d6d0c2")+
+    meter("Youth — youth recommend",L(yAct),youth.length,"var(--sky)")+meter("Youth — expired",L(yExp),youth.length,"var(--danger)")+
+    meter("Youth — don't have one",L(yNone),youth.length,"#9aa3ae")+meter("Youth — not set yet",L(yUnset),youth.length,"#d6d0c2")+'</div></div>';
 
   // 3. Temple journey
-  const endowed=adults.filter(function(v){return v.path==="endowed"||!!v.endowedOn;}).length;
+  const endowed=adults.filter(function(v){return v.path==="endowed"||!!v.endowedOn;});
   const firsts=V.filter(function(v){return v.path==="first";}), rets=V.filter(function(v){return v.path==="return";});
   h+='<div class="kpisec"><div class="sect">Temple journey</div><div class="kpis">'+
-    kpi(endowed,"Adults endowed","ok")+kpi(firsts.length,"Preparing for the first time","","people:first")+
-    kpi(V.filter(function(v){return v.endowedOn&&v.endowedOn>=yearAgo;}).length,"Endowed in the last 12 months","ok")+
-    kpi(rets.filter(function(v){return v.returnStage<4;}).length,"Returning — in progress","sky","people:return")+
-    kpi(rets.filter(function(v){return v.returnStage===4&&v.backOn>=yearAgo;}).length,"Back at the temple (12 months)","ok")+
-    kpi(V.filter(function(v){return !!v.group;}).length,"In a temple friend group")+'</div>'+
-    '<div class="meters">'+meter("Adults endowed",endowed,adults.length,"var(--ok)")+
-    FIRST_STAGES.map(function(s,i){ return meter("First time · "+s,firsts.filter(function(v){return v.firstStage===i;}).length,firsts.length,"var(--gold)"); }).join("")+
-    RETURN_STAGES.map(function(s,i){ return meter("Returning · "+s,rets.filter(function(v){return v.returnStage===i;}).length,rets.length,"var(--sky)"); }).join("")+'</div></div>';
+    kpi(L(endowed),"Adults endowed","ok")+kpi(L(firsts),"Preparing for the first time","","people:first")+
+    kpi(L(V.filter(function(v){return v.endowedOn&&v.endowedOn>=yearAgo;})),"Endowed in the last 12 months","ok")+
+    kpi(L(rets.filter(function(v){return v.returnStage<4;})),"Returning — in progress","sky","people:return")+
+    kpi(L(rets.filter(function(v){return v.returnStage===4&&v.backOn>=yearAgo;})),"Back at the temple (12 months)","ok")+
+    kpi(L(V.filter(function(v){return !!v.group;})),"In a temple friend group")+'</div>'+
+    '<div class="meters">'+meter("Adults endowed",L(endowed),adults.length,"var(--ok)")+
+    FIRST_STAGES.map(function(s,i){ return meter("First time · "+s,L(firsts.filter(function(v){return v.firstStage===i;})),firsts.length,"var(--gold)"); }).join("")+
+    RETURN_STAGES.map(function(s,i){ return meter("Returning · "+s,L(rets.filter(function(v){return v.returnStage===i;})),rets.length,"var(--sky)"); }).join("")+'</div></div>';
 
   // 4. Sealings
   const sealC=function(k){ return fams.filter(function(u){return u.seal===k;}).length; };
@@ -1360,8 +1381,8 @@ function renderKpi(){
   const done7=V.filter(function(v){return v.lessons.length>=7;}).length;
   const avgL=inCourse.length?Math.round(inCourse.reduce(function(a,v){return a+v.lessons.length;},0)/inCourse.length*10)/10:0;
   h+='<div class="kpisec"><div class="sect">Temple preparation course</div><div class="meters">'+
-    [1,2,3,4,5,6,7].map(function(n){ return meter("Lesson "+n,firsts.filter(function(v){return v.lessons.indexOf(n)>=0;}).length,firsts.length,"var(--gold)",LESSONS[n-1]); }).join("")+
-    '</div><div class="kpis" style="margin-top:12px">'+kpi(inCourse.length,"In the course now")+kpi(avgL+" / 7","Average lessons done")+kpi(done7,"Completed all 7 lessons","ok")+'</div></div>';
+    [1,2,3,4,5,6,7].map(function(n){ return meter("Lesson "+n,L(firsts.filter(function(v){return v.lessons.indexOf(n)>=0;})),firsts.length,"var(--gold)",LESSONS[n-1]); }).join("")+
+    '</div><div class="kpis" style="margin-top:12px">'+kpi(L(inCourse),"In the course now")+kpi(avgL+" / 7","Average lessons done")+kpi(done7,"Completed all 7 lessons","ok")+'</div></div>';
 
   // 6. Family history
   const fhP=V.filter(function(v){return v.type!=="Child";});
@@ -1369,27 +1390,27 @@ function renderKpi(){
   const posFound=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15].map(function(i){ return V.filter(function(v){return v.chart[i-1]!=="0";}).length; });
   const gen=function(a,b){ let s=0; for(let i=a;i<=b;i++) s+=posFound[i-1]; return s; };
   h+='<div class="kpisec"><div class="sect">Family history</div><div class="kpis">'+
-    kpi(fhP.filter(function(v){return v.fsAccount;}).length,"On FamilySearch","sky","people:nofs")+kpi(avgF+" / 15","Average ancestors found")+
-    kpi(V.filter(function(v){return v.found===15;}).length,"4-generation charts complete","ok")+kpi(V.reduce(function(a,v){return a+v.done;},0),"Ancestors with ordinances done","ok")+
+    kpi(L(fhP.filter(function(v){return v.fsAccount;})),"On FamilySearch","sky","people:nofs")+kpi(avgF+" / 15","Average ancestors found")+
+    kpi(L(V.filter(function(v){return v.found===15;})),"4-generation charts complete","ok")+kpi(V.reduce(function(a,v){return a+v.done;},0),"Ancestors with ordinances done","ok")+
     kpi(V.reduce(function(a,v){return a+v.namesReady;},0),"Names ready for the temple","warn")+kpi(V.reduce(function(a,v){return a+v.namesTaken;},0),"Names taken to the temple")+'</div>'+
-    '<div class="meters">'+meter("FamilySearch account",fhP.filter(function(v){return v.fsAccount;}).length,fhP.length,"var(--sky)","Adults and youth")+
-    meter("FamilySearch Tree app",fhP.filter(function(v){return v.fsApp;}).length,fhP.length,"var(--sky)")+
-    meter("Added photos or stories (Memories)",fhP.filter(function(v){return v.memories;}).length,fhP.length,"var(--sky)")+
-    meter("Indexing (active or occasionally)",fhP.filter(function(v){return v.indexing!=="No";}).length,fhP.length,"var(--sky)")+
+    '<div class="meters">'+meter("FamilySearch account",L(fhP.filter(function(v){return v.fsAccount;})),fhP.length,"var(--sky)","Adults and youth")+
+    meter("FamilySearch Tree app",L(fhP.filter(function(v){return v.fsApp;})),fhP.length,"var(--sky)")+
+    meter("Added photos or stories (Memories)",L(fhP.filter(function(v){return v.memories;})),fhP.length,"var(--sky)")+
+    meter("Indexing (active or occasionally)",L(fhP.filter(function(v){return v.indexing!=="No";})),fhP.length,"var(--sky)")+
     meter("Generation 2 — parents found",gen(2,3),V.length*2,"var(--gold)")+meter("Generation 3 — grandparents found",gen(4,7),V.length*4,"var(--gold)")+
     meter("Generation 4 — great-grandparents found",gen(8,15),V.length*8,"var(--gold)")+
-    meter("Has taken at least one name to the temple",V.filter(function(v){return v.namesTaken>0;}).length,V.length,"var(--ok)")+'</div></div>';
+    meter("Has taken at least one name to the temple",L(V.filter(function(v){return v.namesTaken>0;})),V.length,"var(--ok)")+'</div></div>';
 
   // 7. Committee activity
   let contacts=0, shares=0; U.forEach(function(u){ u.log.forEach(function(e){ if(e.d>=monthAgo){ if(e.k==="contact") contacts++; else if(e.k==="share") shares++; } }); });
   const active=U.filter(function(u){return u.active;});
   h+='<div class="kpisec"><div class="sect">Committee activity</div><div class="kpis">'+
-    kpi(U.filter(function(u){ const d=daysUntil(u.followUp); return d!==null&&d<0; }).length,"Follow-ups overdue","danger","people:due")+
-    kpi(U.filter(function(u){ const d=daysUntil(u.followUp); return d!==null&&d>=0&&d<=7; }).length,"Follow-ups due this week","warn","people:due")+
+    kpi(L(U.filter(function(u){ const d=daysUntil(u.followUp); return d!==null&&d<0; })),"Follow-ups overdue","danger","people:due")+
+    kpi(L(U.filter(function(u){ const d=daysUntil(u.followUp); return d!==null&&d>=0&&d<=7; })),"Follow-ups due this week","warn","people:due")+
     kpi(contacts,"Contacts logged (30 days)","ok")+kpi(shares,"Resources shared (30 days)","ok")+'</div>'+
-    '<div class="meters">'+meter("Families & members on a path with a helper",active.filter(function(u){return !!u.helper;}).length,active.length,"var(--ok)")+
-    meter("All households with a helper",U.filter(function(u){return !!u.helper;}).length,U.length,"var(--sky)")+
-    meter("Contacted in the last 30 days",U.filter(function(u){return u.lastContact&&u.lastContact>=monthAgo;}).length,U.length,"var(--sky)")+'</div></div>';
+    '<div class="meters">'+meter("Families & members on a path with a helper",L(active.filter(function(u){return !!u.helper;})),active.length,"var(--ok)")+
+    meter("All households with a helper",L(U.filter(function(u){return !!u.helper;})),U.length,"var(--sky)")+
+    meter("Contacted in the last 30 days",L(U.filter(function(u){return u.lastContact&&u.lastContact>=monthAgo;})),U.length,"var(--sky)")+'</div></div>';
 
   // 8. Milestones by quarter
   const q=quarterOf(today), qs=[]; let qi=qIdx(q); for(let k=0;k<4;k++){ const y=Math.floor((qi-1)/4), n=((qi-1)%4)+1; qs.unshift(y+" Q"+n); qi--; }
@@ -1434,11 +1455,11 @@ function renderReport(){
   const ad=P.filter(function(v){return v.type!=="Child";});
   let h='<div class="rp-head"><b>Temple &amp; Family History — Ward Council Report</b><br>'+esc(fmtDate(todayStr()))+' · '+pl(U.filter(function(u){return u.kind==="family";}).length,"family")+', '+pl(U.filter(function(u){return u.kind==="single";}).length,"single member")+'</div>';
   h+='<div class="sect" style="margin-top:4px">KPIs</div>'+kpiCharts();
-  h+='<div class="sect">Where things stand</div><div class="kpis">'+kpi(P.filter(function(v){return v.path==="first";}).length,"Preparing for first time")+
-    kpi(P.filter(function(v){return v.path==="return"&&v.returnStage<4;}).length,"Returning","sky")+
-    kpi(U.filter(function(u){return u.seal==="prep"||u.seal==="date";}).length,"Families preparing to be sealed")+
-    kpi(ad.filter(function(v){return v.fsAccount;}).length+" / "+ad.length,"On FamilySearch","sky")+
-    kpi(P.filter(function(v){return v.found===15;}).length,"4-gen charts complete","ok")+
+  h+='<div class="sect">Where things stand</div><div class="kpis">'+kpi(L(P.filter(function(v){return v.path==="first";})),"Preparing for first time")+
+    kpi(L(P.filter(function(v){return v.path==="return"&&v.returnStage<4;})),"Returning","sky")+
+    kpi(L(U.filter(function(u){return u.seal==="prep"||u.seal==="date";})),"Families preparing to be sealed")+
+    kpi(L(ad.filter(function(v){return v.fsAccount;}))+" / "+ad.length,"On FamilySearch","sky")+
+    kpi(L(P.filter(function(v){return v.found===15;})),"4-gen charts complete","ok")+
     kpi(P.reduce(function(a,v){return a+v.namesReady;},0),"Names ready for the temple","warn")+'</div>';
 
   const rexp=data.filter(function(p){ return isIndiv(p)&&recExpiringSoon(p); }).sort(function(a,b){ return (a.recExpires||"").localeCompare(b.recExpires||""); });
@@ -1773,7 +1794,7 @@ function shareFromEditor(resId){
    SMALL DIALOGS — add chooser, log contact, share picker
    ===================================================================== */
 const small=$("smallOverlay");
-function openSmall(title,body,foot){ $("smallTitle").textContent=title; $("smallBody").innerHTML=body; $("smallFoot").innerHTML=foot||""; small.classList.add("show"); }
+function openSmall(title,body,foot){ $("smallBody").onclick=null; $("smallTitle").textContent=title; $("smallBody").innerHTML=body; $("smallFoot").innerHTML=foot||""; small.classList.add("show"); }
 function closeSmall(){ small.classList.remove("show"); }
 $("smallClose").addEventListener("click", closeSmall);
 small.addEventListener("click", function(e){ if(e.target===small) closeSmall(); });
@@ -1865,6 +1886,29 @@ function addToSingle(p){
     $("asGo").disabled=true;
     b.commit().then(function(){ closeSmall(); toast(p.name+" is now on "+famName+" — add who lives with them"); setTimeout(function(){ openPerson(null,famName); },400); })
       .catch(function(e){ toast("Could not save: "+(e.code||e.message)); $("asGo").disabled=false; });
+  };
+}
+/* Names behind a KPI number */
+function openList(key,title){
+  const arr=KL[key]; if(!arr) return;
+  const people=[], unitsL=[];
+  arr.forEach(function(x){ if(x&&x.kind) unitsL.push(x); else if(x&&x.src) people.push(x.src); else if(x&&x.id) people.push(x); });
+  let body='';
+  if(!arr.length) body='<div class="empty">No one here yet.</div>';
+  if(unitsL.length) body+='<div class="memlist">'+unitsL.slice().sort(function(a,b){return a.name.localeCompare(b.name);}).map(function(u){
+    return '<div class="memrow" data-lunit="'+esc(u.key)+'"><span class="pn">'+esc(u.name)+'</span><span class="hint">'+(u.kind==="family"?pl(u.members.length,"member"):"single")+(u.helper?" · helper: "+esc(u.helper):"")+'</span></div>'; }).join("")+'</div>';
+  if(people.length){
+    const groups={}, order=[];
+    people.forEach(function(p){ const u=unitOf(p); const g=u&&u.kind==="family"?u.name:"Singles & living alone"; if(!groups[g]){ groups[g]=[]; order.push(g); } groups[g].push(p); });
+    order.sort(function(a,b){ return a==="Singles & living alone"?1:b==="Singles & living alone"?-1:a.localeCompare(b); });
+    body+=order.map(function(g){ return '<div class="hint" style="font-weight:700;color:var(--ink);margin:10px 0 5px">'+esc(g)+'</div><div class="memlist">'+groups[g].sort(function(a,b){return (a.name||"").localeCompare(b.name||"");}).map(function(p){ const v=norm(p);
+      return '<div class="memrow" data-lperson="'+esc(p.id)+'"><span class="pn">'+esc(p.name||"—")+relTag(p)+statusTag(p)+'</span>'+recPill(p)+(v.type!=="Child"?pathPill(v):'')+'</div>'; }).join("")+'</div>'; }).join("");
+  }
+  openSmall(title+" ("+arr.length+")", body, '<span class="hint">Tap a name to open it.</span><button class="btn ghost" id="lsClose">Close</button>');
+  $("lsClose").onclick=closeSmall;
+  $("smallBody").onclick=function(e){
+    const p=e.target.closest("[data-lperson]"); if(p){ closeSmall(); openPerson(p.dataset.lperson); return; }
+    const u=e.target.closest("[data-lunit]"); if(u){ closeSmall(); openUnit(u.dataset.lunit); }
   };
 }
 function openContact(key){
@@ -2428,6 +2472,7 @@ $("movedList").addEventListener("click", function(e){ const b=e.target.closest("
    RENDER ALL
    ===================================================================== */
 function renderAll(){
+  KL={};
   _units=null; data.forEach(function(p){ p.__n=null; });
   fillDatalists(); renderWeek(); renderPeople(); renderTemple(); renderFh(); renderKpi(); renderRes(); renderReport(); renderHistory(); renderDanger(); renderMoved();
   if(batchOverlay.classList.contains("show")) renderBatch();
