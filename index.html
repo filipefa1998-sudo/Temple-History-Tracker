@@ -1,4 +1,4 @@
-]<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -450,6 +450,7 @@
       <div class="vhead"><div><h2>Organizations</h2><div class="sub">Who each organization can help take the next step: endowment, returning, sealing and family history.</div></div>
         <button class="btn primary no-print" id="printOrgsBtn">Print / Save as PDF</button></div>
       <div class="chips no-print" id="orgChips"></div>
+      <input type="file" id="sexFile" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" style="display:none">
       <div id="orgBody"></div>
     </section>
 
@@ -1266,7 +1267,9 @@ function needsOf(p){
   if(v.type==="Youth" && ["limited","active"].indexOf(recState(p))<0) out.push("yrec");
   return out;
 }
-function orgLine(p,nd){
+function orgLine(p,nd,quick){
+  if(quick) return '<div class="operson" data-person="'+esc(p.id)+'"><span>'+esc(p.name||"—")+relTag(p)+'</span><span class="tags">'+
+    '<button class="btn ghost sm" data-setsex="Female" data-id="'+esc(p.id)+'" title="Female">F</button><button class="btn ghost sm" data-setsex="Male" data-id="'+esc(p.id)+'" title="Male">M</button></span></div>';
   return '<div class="operson" data-person="'+esc(p.id)+'"><span>'+esc(p.name||"—")+relTag(p)+(isFiance(p)&&p.planSealDate?planTag(p):'')+'</span><span class="tags">'+
     nd.map(function(k){ const n=NEEDS.find(function(x){return x[0]===k;}); return '<span class="pill '+n[2]+'">'+n[1]+'</span>'; }).join("")+'</span></div>';
 }
@@ -1278,9 +1281,9 @@ function renderOrgs(){
   ORGS.forEach(function(o){ rows[o.k].forEach(function(r){ tot++; r.nd.forEach(function(k){ counts[k]++; }); }); });
   $("orgChips").innerHTML='<button class="chipbtn'+(orgNeed==="all"?" on":"")+'" data-on="all">Every need<span class="n">'+tot+'</span></button>'+
     NEEDS.map(function(n){ return '<button class="chipbtn'+(orgNeed===n[0]?" on":"")+'" data-on="'+n[0]+'">'+n[1]+'<span class="n">'+counts[n[0]]+'</span></button>'; }).join("");
-  const cards=ORGS.map(function(o){
+  const cards=[ORGS[5]].concat(ORGS.slice(0,5)).map(function(o){
     let list=rows[o.k]; if(orgNeed!=="all") list=list.filter(function(r){return r.nd.indexOf(orgNeed)>=0;});
-    if(o.k==="un" && !list.length) return "";
+    if(o.k==="un"){ list=P.filter(function(p){ return norm(p).type!=="Child" && !sexOf(p) && !isFriend(p); }).map(function(p){return {p:p,nd:[]};}); if(!list.length) return ""; }
     // group by family so the organization sees whole households
     const g={}, order=[];
     list.forEach(function(r){ const f=(r.p.household||"").trim()||"__single"; if(!g[f]){ g[f]=[]; order.push(f); } g[f].push(r); });
@@ -1289,12 +1292,12 @@ function renderOrgs(){
     const stats=NEEDS.map(function(n){ const c=rows[o.k].filter(function(r){return r.nd.indexOf(n[0])>=0;}).length; return c?'<span class="pill '+n[2]+'">'+n[1]+' '+c+'</span>':''; }).join("");
     const body=order.map(function(f){ const fu=f==="__single"?null:units().byKey[lower(f)];
       return '<div class="ofam"><div class="fn">'+(f==="__single"?"Living on their own":esc(f))+(fu&&fu.sealFocus?' <span class="pill p-gold" style="font-size:10.5px">★ Potential sealing</span>':'')+'</div>'+
-        g[f].sort(function(a,b){return (a.p.name||"").localeCompare(b.p.name||"");}).map(function(r){ return orgLine(r.p,r.nd); }).join("")+'</div>'; }).join("");
+        g[f].sort(function(a,b){return (a.p.name||"").localeCompare(b.p.name||"");}).map(function(r){ return orgLine(r.p,r.nd,o.k==="un"); }).join("")+'</div>'; }).join("");
     return '<div class="card orgcard" style="--oc:'+o.c+'"><div class="ohead"><div><h3>'+esc(o.t)+'</h3><div class="ofor">'+esc(o.f)+'</div></div>'+
       '<div class="onum">'+list.length+'<small>'+(list.length===1?"person":"people")+'</small></div></div>'+
-      '<div class="ostats">'+(stats||'<span class="hint">Nothing waiting right now.</span>')+'</div>'+
+      '<div class="ostats">'+(o.k==="un"?'<div style="width:100%"><button class="btn gold sm" id="sexFromFile">Fill in from ward directory file</button><div class="hint" style="margin-top:6px">Only adds Female/Male from the file’s Gender column — nothing else changes. Or tap <b>F</b> / <b>M</b> on each person; it saves right away.</div></div>':(stats||'<span class="hint">Nothing waiting right now.</span>'))+'</div>'+
       (body?'<div class="olist">'+body+'</div>':'<div class="hint">No one '+(orgNeed==="all"?"":"with this need ")+'right now.</div>')+
-      (list.length?'<div class="row no-print" style="margin-top:8px"><button class="btn ghost sm" data-orgcopy="'+o.k+'">Copy list to send</button></div>':'')+'</div>';
+      (list.length&&o.k!=="un"?'<div class="row no-print" style="margin-top:8px"><button class="btn ghost sm" data-orgcopy="'+o.k+'">Copy list to send</button></div>':'')+'</div>';
   }).join("");
   const unset=P.filter(function(p){ return norm(p).type!=="Child" && !sexOf(p); }).length;
   $("orgBody").innerHTML=(unset?'<div class="hint" style="margin-bottom:12px">'+unset+(unset===1?" adult or youth has":" adults and youth have")+' no sex set yet. Re-import the ward directory (it has a Gender column) or set it on each person, and they\'ll move into the right organization.</div>':'')+
@@ -1303,6 +1306,9 @@ function renderOrgs(){
 }
 $("orgChips").addEventListener("click",function(e){ const b=e.target.closest("[data-on]"); if(!b) return; orgNeed=b.dataset.on; renderOrgs(); });
 $("orgBody").addEventListener("click",function(e){
+  const sx=e.target.closest("[data-setsex]");
+  if(sx){ e.stopPropagation(); sx.disabled=true;
+    writeMember({id:sx.dataset.id,sex:sx.dataset.setsex,updated:todayStr()}).catch(function(err){ sx.disabled=false; toast("Could not save: "+(err.code||err.message)); }); return; }
   const c=e.target.closest("[data-orgcopy]");
   if(c){ const o=ORGS.find(function(x){return x.k===c.dataset.orgcopy;}); let list=renderOrgs._rows[o.k]; if(orgNeed!=="all") list=list.filter(function(r){return r.nd.indexOf(orgNeed)>=0;});
     const txt=o.t+" — temple & family history ("+new Date().toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})+")\n"+
@@ -1312,6 +1318,23 @@ $("orgBody").addEventListener("click",function(e){
   const r=e.target.closest("[data-person]"); if(r) openPerson(r.dataset.person);
 });
 $("printOrgsBtn").addEventListener("click",function(){ window.print(); });
+document.addEventListener("click",function(e){ if(e.target.closest("#sexFromFile")) $("sexFile").click(); });
+$("sexFile").addEventListener("change", async function(e){
+  const f=e.target.files[0]; e.target.value=""; if(!f) return;
+  try{
+    const rows=await readDirectoryFile(f), dir=buildDirectory(rows);
+    if(dir.error||!dir.people.length){ toast(dir.error||"No names found in that file."); return; }
+    if(!dir.people.some(function(dp){return dp.sex;})){ toast("That file has no Gender column."); return; }
+    const plan=planDirectory(dir), writes=[]; let noMatch=0;
+    plan.groups.forEach(function(pg){ pg.members.forEach(function(m){
+      if(!m.match){ if(m.dp.sex) noMatch++; return; }
+      if(m.dp.sex && !m.match.sex) writes.push({id:m.match.id,sex:m.dp.sex}); }); });
+    if(!writes.length){ toast("Everyone in that file already has Female/Male set."); return; }
+    for(let i=0;i<writes.length;i+=400){ const b=writeBatch(db);
+      writes.slice(i,i+400).forEach(function(w){ b.set(doc(db,COL,w.id),{sex:w.sex,updated:todayStr()},{merge:true}); }); await b.commit(); }
+    toast("Set Female/Male for "+pl(writes.length,"person")+(noMatch?" · "+noMatch+" in the file aren't in the tracker (skipped)":""));
+  }catch(err){ toast("Could not read that file"+(err&&err.message?": "+err.message:"")); }
+});
 
 /* New year: age-group moves based on birth year */
 function ageMoves(){
