@@ -706,7 +706,7 @@ function isHouse(p){ return p.recordType==="Household"; }
 function isIndiv(p){ return !isHouse(p); }
 function lower(s){ return String(s||"").trim().toLowerCase(); }
 function ageOf(p){ const y=parseInt(p.birthYear,10); return isNaN(y)?null:(new Date().getFullYear()-y); }
-const RELATIONS=["Head of household","Husband","Wife","Mom","Dad","Son","Daughter","Child","Nephew","Niece","Cousin","Aunt","Uncle","Friend","Grandparent","Grandchild","Parent","Brother","Sister","In-law","Other relative"];
+const RELATIONS=["Head of household","Husband","Wife","Fiancé / Fiancée","Mom","Dad","Son","Daughter","Child","Nephew","Niece","Cousin","Aunt","Uncle","Friend","Grandparent","Grandchild","Parent","Brother","Sister","In-law","Other relative"];
 function relOf(p){ return p.relation||""; }
 const REC_OPTS=[["","Not set"],["active","Active recommend"],["limited","Youth recommend (limited-use)"],["expired","Expired"],["none","Doesn't have one"]];
 const REC_OPTS_YOUTH=[["","Not set"],["limited","Youth recommend (limited-use)"],["expired","Expired"],["none","Doesn't have one"]];
@@ -736,6 +736,8 @@ function recPill(p){
   const txt=s==="expired"?"Rec. expired":(s==="limited"?"Youth rec.":"Recommend")+(soon?" · exp. "+fmtDate(p.recExpires,true):"");
   return ' <span class="pill '+cls+'" title="Temple recommend'+(p.recExpires?" · expires "+esc(fmtDate(p.recExpires)):"")+'">'+esc(txt)+'</span>';
 }
+function isFiance(p){ return relOf(p)==="Fiancé / Fiancée"; }
+function planTag(p){ if(!isFiance(p)||!p.planSealDate) return ""; return ' <span class="pill p-gold" title="Plan to be sealed'+(p.planSealTemple?' — '+esc(p.planSealTemple):'')+'">Sealing planned '+esc(fmtDate(p.planSealDate,true))+'</span>'; }
 function relTag(p){ const r=relOf(p); return r?' <small style="color:var(--gold-deep);font-weight:600">'+esc(r)+'</small>':''; }
 const MARITAL_KIDS=[["Youth","Youth (11–17)"],["Child","Child (under 11)"]];
 const MARITAL=[["","Not set"],["Married","Married"],["YSA","Single adult (YSA, 18–30)"],["Single","Single adult (31+, never married)"],["Divorced","Divorced"],["Widow","Widow"],["Widower","Widower"]];
@@ -832,6 +834,7 @@ function units(){
     u.movedIn=[r.movedIn||""].concat(u.members.map(function(p){return p.movedIn||"";})).filter(function(d){return d&&!isNaN(parseD(d));}).sort(function(a,b){return parseD(a)-parseD(b);}).pop()||"";
     u.stype=u.kind==="single"?singleType(u.rec):"";
     u.seal=(u.kind==="family"||isWidowed(r))?sealOf(r):"";
+    u.sealFocus=u.kind==="family"&&!!r.sealFocus&&u.seal!=="sealed";
     // "active" = someone is on a temple path, the family is preparing to be sealed, or a next step has been set
     u.active = u.members.some(function(p){ return norm(p).onTemplePath; }) || u.seal==="prep" || u.seal==="date" || !!u.nextStep;
     u.members.sort(function(a,b){ const ra=relOf(a)?RELATIONS.indexOf(relOf(a)):99, rb=relOf(b)?RELATIONS.indexOf(relOf(b)):99;
@@ -1013,6 +1016,10 @@ function handleAct(a){
   if(act==="contact") openContact(key);
   else if(act==="addmember"){ const u=units().byKey[key]; if(!u) return; if(u.kind==="single") addToSingle(u.rec); else openPerson(null,u.name); }
   else if(act==="share") openSharePicker(a.dataset.res, key||null);
+  else if(act==="sealfocus"){ const u=units().byKey[key]; if(!u) return; const on=!u.sealFocus;
+    ensureFamilyRec(u).then(function(id){ return writeMember({id:id,sealFocus:on,updated:todayStr()}); })
+      .then(function(){ toast(on?u.name+" marked as a potential sealing":"Removed from potential sealings"); })
+      .catch(function(err){ toast("Could not save: "+(err.code||err.message)); }); }
 }
 
 /* =====================================================================
@@ -1027,15 +1034,16 @@ function sealPill(u){ if(!u.seal||u.seal==="none") return ""; const c={prep:"p-g
 function dueLabel(s){ const d=daysUntil(s); if(d===null) return ""; if(d<0) return pl(-d,"day")+" overdue"; if(d===0) return "today"; if(d===1) return "tomorrow"; return "in "+pl(d,"day"); }
 function unitCard(u){
   const people=u.members.map(function(p){ const v=norm(p);
-    return '<div class="prow" data-person="'+esc(p.id)+'"><span class="pn">'+esc(p.name||"—")+relTag(p)+statusTag(p)+recordsPill(p)+movedTag(p)+(v.type!=="Adult"?' <small style="color:var(--muted);font-weight:400">'+esc(v.type)+'</small>':'')+'</span>'+recPill(p)+pathPill(v)+mini4(v)+'</div>'; }).join("");
+    return '<div class="prow" data-person="'+esc(p.id)+'"><span class="pn">'+esc(p.name||"—")+relTag(p)+statusTag(p)+planTag(p)+recordsPill(p)+movedTag(p)+(v.type!=="Adult"?' <small style="color:var(--muted);font-weight:400">'+esc(v.type)+'</small>':'')+'</span>'+recPill(p)+pathPill(v)+mini4(v)+'</div>'; }).join("");
   const due=u.followUp?'<span class="pill '+(daysUntil(u.followUp)<0?"p-danger":"p-sky")+'">'+esc(fmtDate(u.followUp,true))+'</span>':'';
   return '<div class="card ucard" data-unit="'+esc(u.key)+'"><div class="uhead"><div><div class="uname">'+esc(u.name||"—")+'</div>'+
     '<div class="umeta">'+(u.kind==="family"?pl(u.members.length,"member"):u.stype?"Single · "+SINGLE_LABEL[u.stype]:"Lives alone"+(u.rec.maritalStatus?" · "+esc(u.rec.maritalStatus.toLowerCase()):""))+
-      (u.movedIn&&daysUntil(u.movedIn)>=-90?' · <span style="color:var(--ok)">moved in '+esc(fmtDate(u.movedIn,true))+'</span>':'')+(u.helper?' · helper: <b>'+esc(u.helper)+'</b>':' · <span style="color:var(--warn)">no helper yet</span>')+'</div></div>'+sealPill(u)+'</div>'+
+      (u.movedIn&&daysUntil(u.movedIn)>=-90?' · <span style="color:var(--ok)">moved in '+esc(fmtDate(u.movedIn,true))+'</span>':'')+(u.helper?' · helper: <b>'+esc(u.helper)+'</b>':' · <span style="color:var(--warn)">no helper yet</span>')+'</div></div>'+(u.sealFocus?'<span class="pill p-gold" title="A focus for inviting this family to be sealed">★ Potential sealing</span>':'')+sealPill(u)+'</div>'+
     (u.kind==="family"?'<div class="people">'+(people||'<div class="hint">No members linked yet.</div>')+'</div>':
       '<div class="people">'+people.replace('data-person','data-x')+'</div>')+
     '<div class="ufoot"><span class="next">'+(u.nextStep?'<b>Next:</b> '+esc(u.nextStep):'<b>Next:</b> <i style="color:var(--muted)">not set</i>')+'</span>'+due+
     '<button class="btn ghost sm" data-act="addmember" data-key="'+esc(u.key)+'" title="'+(u.kind==="single"?"Add someone who lives with them (makes this a family card)":"Add a family member")+'">+ Member</button>'+
+    (u.kind==="family"&&u.seal!=="sealed"?'<button class="btn '+(u.sealFocus?'gold':'ghost')+' sm" data-act="sealfocus" data-key="'+esc(u.key)+'" title="Mark as a potential family sealing — a focus for inviting them to take that next step">'+(u.sealFocus?'★ Potential sealing':'☆ Potential sealing')+'</button>':'')+
     '<button class="btn ghost sm" data-act="contact" data-key="'+esc(u.key)+'">Log contact</button></div></div>';
 }
 
@@ -1052,6 +1060,7 @@ function upcomingTemple(days){
   const out=[];
   data.filter(isIndiv).forEach(function(p){ const v=norm(p); if(v.path==="first"&&v.endowDate){ const d=daysUntil(v.endowDate); if(d!==null&&d>=0&&d<=days) out.push({d:v.endowDate,t:"Endowment",who:p.name,temple:v.endowTemple,person:p.id}); } });
   units().list.forEach(function(u){ if(u.kind==="family"&&u.seal==="date"&&u.rec&&u.rec.sealDate){ const d=daysUntil(u.rec.sealDate); if(d!==null&&d>=0&&d<=days) out.push({d:u.rec.sealDate,t:"Sealing",who:u.name,temple:u.rec.sealTemple||"",unit:u.key}); } });
+  data.filter(function(p){return isIndiv(p)&&isFiance(p)&&p.planSealDate;}).forEach(function(p){ const d=daysUntil(p.planSealDate); if(d!==null&&d>=0&&d<=days) out.push({d:p.planSealDate,t:"Planned sealing",who:p.name,temple:p.planSealTemple||"",person:p.id}); });
   return out.sort(function(a,b){ return a.d.localeCompare(b.d); });
 }
 function renderWeek(){
@@ -1111,6 +1120,7 @@ const PEOPLE_FILTERS=[
   ["nohelper","No helper",function(u){return u.active&&!u.helper;}],
   ["first","First time",function(u){return u.members.some(function(p){return norm(p).path==="first";});}],
   ["return","Returning",function(u){return u.members.some(function(p){const v=norm(p);return v.path==="return"&&v.returnStage<4;});}],
+  ["sealfocus","★ Potential sealings",function(u){return u.sealFocus;}],
   ["seal","Preparing to be sealed",function(u){return u.seal==="prep"||u.seal==="date";}],
   ["widowed","Widows & widowers",function(u){return u.members.some(isWidowed);}],
   ["recsoon","Recommend expiring or expired",function(u){return u.members.some(function(p){ return recExpiringSoon(p)||recState(p)==="expired"; });}],
@@ -1306,6 +1316,8 @@ function kpiCharts(){
     kpi(pctOf(helped,active.length)+"%","On a path and have a helper","")+
     kpi(L(wid),"Widows & widowers","","people:widowed")+
     kpi(L(all.filter(isFriend)),"Friends (not members)","")+
+    kpi(L(U.filter(function(u){return u.sealFocus;})),"Potential family sealings","")+
+    kpi(L(all.filter(function(p){return isFiance(p);})),"Engaged — planning to be sealed","")+
     kpi(L(all.filter(hasRecIssue)),"Records not in ward or requested","warn")+'</div>';
 
   // chart 1: household makeup
@@ -1576,6 +1588,8 @@ function openPerson(id,prefillHousehold){
     fld("Full name",inText("name",p&&p.name))+fld("Phone",inText("phone",p&&p.phone))+
     fld("Family (leave blank if single)",inText("household",v.household||prefillHousehold,"e.g. Fifita Family","familyOptions"))+
     fld("Relationship in the home",inSel("relation",[["","Not set"]].concat(RELATIONS.map(function(r){return [r,r];})),(p&&p.relation)||""))+
+    '<div class="cond" id="fianceBox" style="grid-column:1/-1"><div class="grid2" style="background:#fbf5e6;border:1px solid #ecdcae;border-radius:10px;padding:10px">'+
+      fld("Plan to seal date",inDate("planSealDate",p&&p.planSealDate))+fld("Planned temple",inText("planSealTemple",p&&p.planSealTemple,"e.g. Jordan River Utah"))+'</div></div>'+
     fld("Age group",inSel("personType",PERSON_TYPES,v.type))+
     fld("Temple &amp; FH calling",inSel("consultant",ROLES,v.role))+
     fld("Status",inSel("maritalStatus",((p&&p.maritalStatus==="Widowed")?MARITAL.concat([["Widowed","Widowed"]]):MARITAL).concat(MARITAL_KIDS),(p&&p.maritalStatus)||""))+
@@ -1642,6 +1656,7 @@ function updatePathUI(){
     else { if(ms.value==="Youth"||ms.value==="Child") ms.value=""; ms.disabled=false; ms.title=""; }
     Array.from(ms.options).forEach(function(o){ if(o.value==="Youth"||o.value==="Child") o.hidden=(o.value!==t); });
   }
+  const rl=modalBody.querySelector('[data-k="relation"]'), fb=$("fianceBox"); if(fb) fb.classList.toggle("hidden", !(rl&&rl.value==="Fiancé / Fiancée"));
   const ws=$("widSeal"); if(ws&&ms){ const s=ms.value; ws.classList.toggle("hidden", !(s==="Widow"||s==="Widower"||s==="Widowed")); }
   // youth: recommend + friend group only (no endowment path)
   const pa=$("pathArea"); if(pa) pa.style.display=(t==="Youth")?"none":"";
@@ -1665,7 +1680,7 @@ modalBody.addEventListener("click", function(e){
   const sn=e.target.closest("[data-share-now]");
   if(sn){ shareFromEditor(sn.dataset.shareNow); return; }
 });
-modalBody.addEventListener("change", function(e){ if(e.target.matches('[data-k="personType"],[data-k="maritalStatus"]')) updatePathUI(); });
+modalBody.addEventListener("change", function(e){ if(e.target.matches('[data-k="personType"],[data-k="maritalStatus"],[data-k="relation"]')) updatePathUI(); });
 
 /* Collect visible fields. Fields of a path that isn't chosen are left as they were (not erased),
    so switching a path back and forth never loses dates. */
@@ -1945,7 +1960,7 @@ function openList(key,title){
     people.forEach(function(p){ const u=unitOf(p); const g=u&&u.kind==="family"?u.name:"Singles & living alone"; if(!groups[g]){ groups[g]=[]; order.push(g); } groups[g].push(p); });
     order.sort(function(a,b){ return a==="Singles & living alone"?1:b==="Singles & living alone"?-1:a.localeCompare(b); });
     body+=order.map(function(g){ return '<div class="hint" style="font-weight:700;color:var(--ink);margin:10px 0 5px">'+esc(g)+'</div><div class="memlist">'+groups[g].sort(function(a,b){return (a.name||"").localeCompare(b.name||"");}).map(function(p){ const v=norm(p);
-      return '<div class="memrow" data-lperson="'+esc(p.id)+'"><span class="pn">'+esc(p.name||"—")+relTag(p)+statusTag(p)+recordsPill(p)+movedTag(p)+'</span>'+recPill(p)+(v.type!=="Child"?pathPill(v):'')+'</div>'; }).join("")+'</div>'; }).join("");
+      return '<div class="memrow" data-lperson="'+esc(p.id)+'"><span class="pn">'+esc(p.name||"—")+relTag(p)+statusTag(p)+planTag(p)+recordsPill(p)+movedTag(p)+'</span>'+recPill(p)+(v.type!=="Child"?pathPill(v):'')+'</div>'; }).join("")+'</div>'; }).join("");
   }
   openSmall(title+" ("+arr.length+")", body, '<span class="hint">Tap a name to open it.</span><button class="btn ghost" id="lsClose">Close</button>');
   $("lsClose").onclick=closeSmall;
