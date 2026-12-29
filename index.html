@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+]<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -125,7 +125,19 @@
 
   .pill{display:inline-block;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:600;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .p-grey{background:var(--grey-soft);color:var(--muted)}.p-sky{background:var(--sky-soft);color:#2f6aa8}
-  .p-gold{background:var(--gold-soft);color:var(--gold-deep)}.p-ok{background:var(--ok-soft);color:var(--ok)}
+  .p-gold{background:var(--gold-soft);color:var(--gold-deep)}
+  .orggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+  .orgcard{border-top:5px solid var(--oc,#257de0)}
+  .orgcard .ohead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:6px}
+  .orgcard h3{margin:0;font-size:17px}.orgcard .ofor{font-size:12.5px;color:var(--muted)}
+  .orgcard .onum{font-size:26px;font-weight:700;line-height:1;text-align:right}.orgcard .onum small{display:block;font-size:11px;font-weight:500;color:var(--muted)}
+  .ostats{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 10px}
+  .ofam{border-top:1px solid var(--line);padding:8px 0}.ofam .fn{font-size:12px;color:var(--muted);font-weight:600;margin-bottom:3px}
+  .operson{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 6px;border-radius:8px;cursor:pointer}
+  .operson:hover{background:var(--gold-soft)}.operson .tags{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+  .operson .tags .pill{font-size:11px}
+  .orgcard .olist{max-height:560px;overflow:auto;margin-right:-6px;padding-right:6px}
+  @media print{.orgcard .olist{max-height:none;overflow:visible}.orggrid{display:block}.orgcard{break-inside:avoid;margin-bottom:12px}}.p-ok{background:var(--ok-soft);color:var(--ok)}
   .p-warn{background:var(--warn-soft);color:var(--warn)}.p-danger{background:var(--danger-soft);color:var(--danger)}
 
   /* follow-up list */
@@ -365,6 +377,7 @@
         <button data-view="people">Families &amp; Members</button>
         <button data-view="temple">Temple</button>
         <button data-view="fh">Family History</button>
+        <button data-view="orgs">Organizations</button>
         <button data-view="kpi">KPIs</button>
         <button data-view="res">Resources</button>
         <button data-view="report">Council Report</button>
@@ -380,6 +393,7 @@
     <section class="view active" id="view-week">
       <div class="vhead"><div><h2>This Week</h2><div class="sub" id="weekSub"></div></div>
         <button class="btn gold no-print" id="addFromWeek">+ Add Family or Member</button></div>
+      <div id="yearNudge"></div>
       <div class="kpis" id="weekKpis"></div>
       <div class="sect">Follow-ups due <span class="cnt" id="fuCount"></span></div>
       <div id="fuList"></div>
@@ -432,6 +446,13 @@
       <div id="fhNames"></div>
     </section>
 
+    <section class="view" id="view-orgs">
+      <div class="vhead"><div><h2>Organizations</h2><div class="sub">Who each organization can help take the next step: endowment, returning, sealing and family history.</div></div>
+        <button class="btn primary no-print" id="printOrgsBtn">Print / Save as PDF</button></div>
+      <div class="chips no-print" id="orgChips"></div>
+      <div id="orgBody"></div>
+    </section>
+
     <section class="view" id="view-kpi">
       <div class="vhead"><div><h2>KPIs</h2><div class="sub" id="kpiSub">Everything the committee tracks, in one place.</div></div>
         <button class="btn primary no-print" id="printKpiBtn">Print / Save as PDF</button></div>
@@ -470,6 +491,11 @@
       <div class="privacy"><b>Who can see this:</b> only committee accounts listed in the Firestore security rules can open these records. Records sync live across the committee, and you're signed out after 30 minutes of inactivity, including when you close and reopen the app.</div>
       <div class="panel"><h3>Signed in</h3><p>Account: <b id="meEmail">—</b></p>
         <div class="row"><button class="btn ghost" id="resetPwBtn">Send password reset email</button></div><div class="smsg" id="pwMsg"></div></div>
+      <div class="panel wide" id="agePanel">
+        <h3>New year: update age groups</h3>
+        <p>Children move into Youth in January of the year they turn 12, and youth move to Relief Society or Elders Quorum the year they turn 18. This uses each person's birth year. Review, untick anyone who isn't ready, then apply.</p>
+        <div id="ageList"></div>
+      </div>
       <div class="panel wide" id="dirPanel">
         <h3>Import or update from the ward directory</h3>
         <p>Upload the ward's member list (CSV or Excel, like an LCR export). The tracker works out <b>families, single parents and singles</b> on its own, using the household or head-of-house column, or a shared address. It adds new people, updates the family and age group of people already here, and lists anyone who is no longer in the directory. Helpers, next steps, temple progress and charts are never overwritten. You'll see a preview before anything is saved.</p>
@@ -657,7 +683,8 @@ const RES = [
   {id:"vid-work",cat:"lead", t:"Video: Including Temple and Family History in the Work of Salvation", u:"https://www.churchofjesuschrist.org/study/video/including-temple-and-family-history-in-the-work-of-salvation?lang=eng"},
   {id:"vid-stories",cat:"lead", t:"Video: Personal Stories — Temple and Family History", u:"https://www.churchofjesuschrist.org/study/video/personal-stories-temple-and-family-history?lang=eng"},
   {id:"vid-leaders",cat:"lead", t:"Video: Temple and Family History Messages from Leaders", u:"https://www.churchofjesuschrist.org/study/video/temple-and-family-history-messages-from-leaders?lang=eng"},
-  {id:"rt-2026",cat:"lead", t:"RootsTech 2026", u:"https://www.churchofjesuschrist.org/study/video/rootstech-2026?lang=eng"},
+  {id:"rt-2027",cat:"lead", t:"RootsTech 2027 — March 4–6 (register free online)", u:"https://www.familysearch.org/rootstech/registration/"},
+  {id:"rt-2026",cat:"lead", t:"RootsTech 2026 recordings", u:"https://www.churchofjesuschrist.org/study/video/rootstech-2026?lang=eng"},
   {id:"rt-what",cat:"lead", t:"What Is RootsTech?", u:CJC+"rootstech?lang=eng"}
 ];
 const RES_CATS = [
@@ -738,6 +765,10 @@ function recPill(p){
 }
 function isFiance(p){ return relOf(p)==="Fiancé / Fiancée"; }
 function planTag(p){ if(!isFiance(p)||!p.planSealDate) return ""; return ' <span class="pill p-gold" title="Plan to be sealed'+(p.planSealTemple?' — '+esc(p.planSealTemple):'')+'">Sealing planned '+esc(fmtDate(p.planSealDate,true))+'</span>'; }
+const SEX_F={Wife:1,Mom:1,Daughter:1,Niece:1,Aunt:1,Sister:1,Widow:1}, SEX_M={Husband:1,Dad:1,Son:1,Nephew:1,Uncle:1,Brother:1,Widower:1};
+function sexOf(p){ const s=(p.sex||"").toLowerCase(); if(s==="female"||s==="f") return "F"; if(s==="male"||s==="m") return "M";
+  const r=relOf(p), m=p.maritalStatus||""; if(SEX_F[r]||m==="Widow") return "F"; if(SEX_M[r]||m==="Widower") return "M"; return ""; }
+function normSex(v){ const s=String(v||"").trim().toLowerCase(); return (s==="f"||s==="female"||s==="woman"||s==="girl")?"Female":(s==="m"||s==="male"||s==="man"||s==="boy")?"Male":""; }
 function relTag(p){ const r=relOf(p); return r?' <small style="color:var(--gold-deep);font-weight:600">'+esc(r)+'</small>':''; }
 const MARITAL_KIDS=[["Youth","Youth (11–17)"],["Child","Child (under 11)"]];
 const MARITAL=[["","Not set"],["Married","Married"],["YSA","Single adult (YSA, 18–30)"],["Single","Single adult (31+, never married)"],["Divorced","Divorced"],["Widow","Widow"],["Widower","Widower"]];
@@ -1209,6 +1240,110 @@ $("courseGrid").addEventListener("change", function(e){
 /* =====================================================================
    FAMILY HISTORY
    ===================================================================== */
+/* =====================================================================
+   ORGANIZATIONS — who each organization can help with the next step
+   ===================================================================== */
+const ORGS=[
+  {k:"rs", t:"Relief Society", f:"Adult sisters (18+)", c:"#ee7fac"},
+  {k:"eq", t:"Elders Quorum", f:"Adult brothers (18+)", c:"#257de0"},
+  {k:"bp", t:"Bishopric", f:"Young men (Aaronic Priesthood, 11–17)", c:"#0f4e6b"},
+  {k:"yw", t:"Young Women leaders", f:"Young women (11–17)", c:"#f47230"},
+  {k:"pr", t:"Primary leaders", f:"Children (under 11)", c:"#00b894"},
+  {k:"un", t:"Sex not set", f:"Set Female or Male on these people so they land in the right organization", c:"#9aa3ae"}
+];
+const NEEDS=[["endow","Endowment","p-gold"],["return","Returning","p-sky"],["seal","Sealing","p-ok"],["fh","Family history","p-grey"],["yrec","Youth recommend","p-warn"]];
+let orgNeed="all";
+function orgOf(p){ const t=norm(p).type, s=sexOf(p);
+  if(t==="Child") return "pr"; if(!s) return "un";
+  if(t==="Youth") return s==="F"?"yw":"bp"; return s==="F"?"rs":"eq"; }
+function needsOf(p){
+  if(isFriend(p)) return [];
+  const v=norm(p), u=unitOf(p), out=[];
+  if(v.type==="Adult" && v.path==="first" && !v.endowedOn) out.push("endow");
+  if(v.type==="Adult" && v.path==="return" && !v.backOn) out.push("return");
+  if((u && (u.sealFocus||u.seal==="prep"||u.seal==="date")) || v.path==="seal" || isFiance(p)) out.push("seal");
+  if(v.type!=="Child" ? (!v.fsAccount || v.found<15) : v.found<15) out.push("fh");
+  if(v.type==="Youth" && ["limited","active"].indexOf(recState(p))<0) out.push("yrec");
+  return out;
+}
+function orgLine(p,nd){
+  return '<div class="operson" data-person="'+esc(p.id)+'"><span>'+esc(p.name||"—")+relTag(p)+(isFiance(p)&&p.planSealDate?planTag(p):'')+'</span><span class="tags">'+
+    nd.map(function(k){ const n=NEEDS.find(function(x){return x[0]===k;}); return '<span class="pill '+n[2]+'">'+n[1]+'</span>'; }).join("")+'</span></div>';
+}
+function renderOrgs(){
+  const P=data.filter(isIndiv), rows={};
+  ORGS.forEach(function(o){ rows[o.k]=[]; });
+  P.forEach(function(p){ const nd=needsOf(p); if(!nd.length) return; rows[orgOf(p)].push({p:p,nd:nd}); });
+  const counts={}; NEEDS.forEach(function(n){ counts[n[0]]=0; }); let tot=0;
+  ORGS.forEach(function(o){ rows[o.k].forEach(function(r){ tot++; r.nd.forEach(function(k){ counts[k]++; }); }); });
+  $("orgChips").innerHTML='<button class="chipbtn'+(orgNeed==="all"?" on":"")+'" data-on="all">Every need<span class="n">'+tot+'</span></button>'+
+    NEEDS.map(function(n){ return '<button class="chipbtn'+(orgNeed===n[0]?" on":"")+'" data-on="'+n[0]+'">'+n[1]+'<span class="n">'+counts[n[0]]+'</span></button>'; }).join("");
+  const cards=ORGS.map(function(o){
+    let list=rows[o.k]; if(orgNeed!=="all") list=list.filter(function(r){return r.nd.indexOf(orgNeed)>=0;});
+    if(o.k==="un" && !list.length) return "";
+    // group by family so the organization sees whole households
+    const g={}, order=[];
+    list.forEach(function(r){ const f=(r.p.household||"").trim()||"__single"; if(!g[f]){ g[f]=[]; order.push(f); } g[f].push(r); });
+    order.sort(function(a,b){ if(a==="__single") return 1; if(b==="__single") return -1;
+      const sa=units().byKey[lower(a)], sb=units().byKey[lower(b)]; const fa=sa&&sa.sealFocus?0:1, fb=sb&&sb.sealFocus?0:1; return (fa-fb)||a.localeCompare(b); });
+    const stats=NEEDS.map(function(n){ const c=rows[o.k].filter(function(r){return r.nd.indexOf(n[0])>=0;}).length; return c?'<span class="pill '+n[2]+'">'+n[1]+' '+c+'</span>':''; }).join("");
+    const body=order.map(function(f){ const fu=f==="__single"?null:units().byKey[lower(f)];
+      return '<div class="ofam"><div class="fn">'+(f==="__single"?"Living on their own":esc(f))+(fu&&fu.sealFocus?' <span class="pill p-gold" style="font-size:10.5px">★ Potential sealing</span>':'')+'</div>'+
+        g[f].sort(function(a,b){return (a.p.name||"").localeCompare(b.p.name||"");}).map(function(r){ return orgLine(r.p,r.nd); }).join("")+'</div>'; }).join("");
+    return '<div class="card orgcard" style="--oc:'+o.c+'"><div class="ohead"><div><h3>'+esc(o.t)+'</h3><div class="ofor">'+esc(o.f)+'</div></div>'+
+      '<div class="onum">'+list.length+'<small>'+(list.length===1?"person":"people")+'</small></div></div>'+
+      '<div class="ostats">'+(stats||'<span class="hint">Nothing waiting right now.</span>')+'</div>'+
+      (body?'<div class="olist">'+body+'</div>':'<div class="hint">No one '+(orgNeed==="all"?"":"with this need ")+'right now.</div>')+
+      (list.length?'<div class="row no-print" style="margin-top:8px"><button class="btn ghost sm" data-orgcopy="'+o.k+'">Copy list to send</button></div>':'')+'</div>';
+  }).join("");
+  const unset=P.filter(function(p){ return norm(p).type!=="Child" && !sexOf(p); }).length;
+  $("orgBody").innerHTML=(unset?'<div class="hint" style="margin-bottom:12px">'+unset+(unset===1?" adult or youth has":" adults and youth have")+' no sex set yet. Re-import the ward directory (it has a Gender column) or set it on each person, and they\'ll move into the right organization.</div>':'')+
+    '<div class="orggrid">'+cards+'</div>';
+  renderOrgs._rows=rows;
+}
+$("orgChips").addEventListener("click",function(e){ const b=e.target.closest("[data-on]"); if(!b) return; orgNeed=b.dataset.on; renderOrgs(); });
+$("orgBody").addEventListener("click",function(e){
+  const c=e.target.closest("[data-orgcopy]");
+  if(c){ const o=ORGS.find(function(x){return x.k===c.dataset.orgcopy;}); let list=renderOrgs._rows[o.k]; if(orgNeed!=="all") list=list.filter(function(r){return r.nd.indexOf(orgNeed)>=0;});
+    const txt=o.t+" — temple & family history ("+new Date().toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})+")\n"+
+      list.map(function(r){ return "• "+r.p.name+((r.p.household||"").trim()?" ("+r.p.household+")":"")+": "+r.nd.map(function(k){return NEEDS.find(function(x){return x[0]===k;})[1];}).join(", "); }).join("\n");
+    (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(function(){ toast("Copied — paste it into a text or email to the "+o.t+" leader"); },function(){ window.prompt("Copy this list:",txt); });
+    return; }
+  const r=e.target.closest("[data-person]"); if(r) openPerson(r.dataset.person);
+});
+$("printOrgsBtn").addEventListener("click",function(){ window.print(); });
+
+/* New year: age-group moves based on birth year */
+function ageMoves(){
+  const yr=new Date().getFullYear(), out=[];
+  data.filter(isIndiv).forEach(function(p){ const by=parseInt(p.birthYear,10); if(isNaN(by)) return; const turns=yr-by, t=norm(p).type;
+    if(t==="Child" && turns>=12) out.push({p:p,to:"Youth",why:"turns "+turns+" in "+yr});
+    else if(t==="Youth" && turns>=18) out.push({p:p,to:"Adult",why:"turns "+turns+" in "+yr});
+    else if(t==="Youth" && turns<11) out.push({p:p,to:"Child",why:"turns "+turns+" in "+yr}); });
+  return out.sort(function(a,b){ return a.to.localeCompare(b.to)||(a.p.name||"").localeCompare(b.p.name||""); });
+}
+function renderAgeMoves(){
+  const mv=ageMoves(), yr=new Date().getFullYear();
+  $("yearNudge").innerHTML=mv.length?'<div class="privacy" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span><b>'+yr+' age groups:</b> '+pl(mv.length,"person")+' should move up an age group this year.</span><button class="btn gold sm" id="goAgeMoves">Review</button></div>':'';
+  $("ageList").innerHTML=mv.length?
+    mv.map(function(m,i){ return '<label class="batchrow" style="border:1px solid var(--line);border-radius:10px;margin-bottom:6px;cursor:pointer"><input type="checkbox" class="agemv" data-i="'+i+'" checked> <span class="bn">'+esc(m.p.name)+'</span><span class="hint">'+esc(norm(m.p).type)+' → <b>'+m.to+'</b> · '+esc(m.why)+'</span></label>'; }).join("")+
+    '<div class="row" style="margin-top:10px"><button class="btn primary" id="applyAgeMoves">Move '+pl(mv.length,"person")+'</button></div>'
+    :'<div class="hint">Everyone with a birth year is in the right age group for '+yr+'.</div>';
+  renderAgeMoves._mv=mv;
+}
+document.addEventListener("click",function(e){
+  if(e.target.closest("#goAgeMoves")){ gotoView("settings"); const ap=$("agePanel"); if(ap) ap.scrollIntoView({behavior:"smooth"}); return; }
+  if(e.target.closest("#applyAgeMoves")){
+    const mv=renderAgeMoves._mv||[], pick=Array.from(document.querySelectorAll(".agemv:checked")).map(function(c){return mv[+c.dataset.i];}).filter(Boolean);
+    if(!pick.length){ toast("Nothing ticked"); return; }
+    const b=writeBatch(db);
+    pick.forEach(function(m){ const patch={personType:m.to,updated:todayStr()};
+      patch.maritalStatus=(m.to==="Youth"||m.to==="Child")?m.to:((m.p.maritalStatus==="Youth"||m.p.maritalStatus==="Child")?"":(m.p.maritalStatus||""));
+      b.set(doc(db,COL,m.p.id),patch,{merge:true}); });
+    b.commit().then(function(){ toast("Moved "+pl(pick.length,"person")); }).catch(function(err){ toast("Could not save: "+(err.code||err.message)); });
+  }
+});
+
 function renderFh(){
   const P=data.filter(isIndiv).map(norm).filter(function(v){return v.type!=="Child";});
   const all=data.filter(isIndiv).map(norm);
@@ -1590,6 +1725,7 @@ function openPerson(id,prefillHousehold){
     fld("Relationship in the home",inSel("relation",[["","Not set"]].concat(RELATIONS.map(function(r){return [r,r];})),(p&&p.relation)||""))+
     '<div class="cond" id="fianceBox" style="grid-column:1/-1"><div class="grid2" style="background:#fbf5e6;border:1px solid #ecdcae;border-radius:10px;padding:10px">'+
       fld("Plan to seal date",inDate("planSealDate",p&&p.planSealDate))+fld("Planned temple",inText("planSealTemple",p&&p.planSealTemple,"e.g. Jordan River Utah"))+'</div></div>'+
+    fld("Sex",inSel("sex",[["","Not set"],["Female","Female"],["Male","Male"]],(p&&p.sex)||""))+
     fld("Age group",inSel("personType",PERSON_TYPES,v.type))+
     fld("Temple &amp; FH calling",inSel("consultant",ROLES,v.role))+
     fld("Status",inSel("maritalStatus",((p&&p.maritalStatus==="Widowed")?MARITAL.concat([["Widowed","Widowed"]]):MARITAL).concat(MARITAL_KIDS),(p&&p.maritalStatus)||""))+
@@ -2196,6 +2332,7 @@ const DIR_HINTS={
   address:["address","street","street address","address street 1","address street","address line 1","address 1","residential address","home address","physical address","address1","street 1"],
   zip:["zip","zip code","postal code","postal","postcode"],
   age:["age"],
+  gender:["gender","sex"],
   birth:["birth date","birthdate","birthday","date of birth","dob","born"],
   phone:["phone","phone number","mobile","mobile phone","cell","cell phone","individual phone","household phone","personal phone"],
   prepStatus:["prep status","prep class","prep class status","temple prep","temple prep status"],
@@ -2225,6 +2362,7 @@ function splitName(raw,lastFirst){
   const parts=s.split(" "); return {display:s, first:parts[0], last:parts.length>1?parts[parts.length-1]:""};
 }
 function nameKey(first,last){ return (String(first||"")+"|"+String(last||"")).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z|]/g,""); }
+function fullKey(s){ return String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z]/g,""); }
 function keyOfExisting(p){ const n=splitName(p.name,true); return n?nameKey(n.first,n.last):""; }
 function ageFrom(age,birth){
   const a=parseInt(age,10); if(!isNaN(a)) return a;
@@ -2274,7 +2412,7 @@ function buildDirectory(rows){
       if(map.first!==undefined||map.last!==undefined){ const f=cell(r,"first"), l=cell(r,"last"); if(f||l) n={display:(f+" "+l).trim(),first:f.split(" ")[0]||l,last:l}; }
       if(!n) n=splitName(cell(r,"name"),lastFirst);
       if(!n) return;
-      people.push({n:n,age:ageFrom(cell(r,"age"),map.birth!==undefined?r[map.birth]:""),hh:cell(r,"household"),head:cell(r,"head"),phone:cell(r,"phone"),addr:cell(r,"address"),zip:cell(r,"zip"),row:r});
+      people.push({n:n,sex:normSex(cell(r,"gender")),age:ageFrom(cell(r,"age"),map.birth!==undefined?r[map.birth]:""),hh:cell(r,"household"),head:cell(r,"head"),phone:cell(r,"phone"),addr:cell(r,"address"),zip:cell(r,"zip"),row:r});
     });
   }
   // how to group
@@ -2315,11 +2453,15 @@ let dirPlan=null;
 function planDirectory(dir){
   const existing=data.filter(isIndiv), byKey={};
   existing.forEach(function(p){ const k=keyOfExisting(p); if(k) (byKey[k]=byKey[k]||[]).push(p); });
+  const byFull={}; existing.forEach(function(p){ const k=fullKey(p.name); if(k) (byFull[k]=byFull[k]||[]).push(p); });
   const used=new Set(), plan={groups:[],newPeople:0,updated:0,movedFam:0,same:0,missing:[],newFamilies:0,reuseFamilies:0};
   dir.groups.forEach(function(g){
     const pg={g:g,members:[],famName:g.kind==="single"?"":g.famName};
     g.people.forEach(function(dp){
-      const k=nameKey(dp.n.first,dp.n.last), cands=(byKey[k]||[]).filter(function(p){return !used.has(p.id);});
+      const k=nameKey(dp.n.first,dp.n.last);
+      let cands=(byKey[k]||[]).filter(function(p){return !used.has(p.id);});
+      // multi-word surnames ("Manumaleuga Utu"): fall back to the full name as it was saved
+      if(!cands.length){ const fk=fullKey(dp.n.display); cands=(byFull[fk]||[]).filter(function(p){return !used.has(p.id);}); }
       let match=null;
       if(cands.length===1) match=cands[0];
       else if(cands.length>1) match=cands.find(function(p){ return lower(p.household)===lower(pg.famName); })||cands[0];
@@ -2344,6 +2486,7 @@ function planDirectory(dir){
         else if(m.dp.type==="Adult" && (p.maritalStatus==="Youth"||p.maritalStatus==="Child")) ch.maritalStatus="";
       }
       if(m.dp.phone && m.dp.phone!==(p.phone||"")) ch.phone=m.dp.phone;
+      if(m.dp.sex && !p.sex) ch.sex=m.dp.sex;
       if(m.dp.age!==null && m.dp.age!==undefined){ const by=String(new Date().getFullYear()-m.dp.age); if(String(p.birthYear||"")!==by && !p.birthYear) ch.birthYear=by; }
       if(p.movedOut) ch.movedOut="";
       m.changes=ch;
@@ -2433,6 +2576,7 @@ async function applyDirectory(){
         if(dp.age!==null && dp.age!==undefined) rec.birthYear=String(new Date().getFullYear()-dp.age);
         if(dp.type==="Youth"||dp.type==="Child") rec.maritalStatus=dp.type;
         if(dp.phone) rec.phone=dp.phone;
+        if(dp.sex) rec.sex=dp.sex;
         const unknown=[];
         ["prepStatus","endowmentStatus","submitting","indexing","consultant","notes"].forEach(function(k){
           if(map[k]===undefined) return; const v=String(r[map[k]]||"").trim(); if(!v) return;
@@ -2539,7 +2683,7 @@ $("movedList").addEventListener("click", function(e){ const b=e.target.closest("
 function renderAll(){
   KL={};
   _units=null; data.forEach(function(p){ p.__n=null; });
-  fillDatalists(); renderWeek(); renderPeople(); renderTemple(); renderFh(); renderKpi(); renderRes(); renderReport(); renderHistory(); renderDanger(); renderMoved();
+  fillDatalists(); renderWeek(); renderPeople(); renderTemple(); renderFh(); renderOrgs(); renderAgeMoves(); renderKpi(); renderRes(); renderReport(); renderHistory(); renderDanger(); renderMoved();
   if(batchOverlay.classList.contains("show")) renderBatch();
 }
 </script>
