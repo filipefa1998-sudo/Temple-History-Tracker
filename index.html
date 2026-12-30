@@ -425,6 +425,7 @@
       <div class="pipe" id="pipeFirst"></div>
       <div class="sect">Temple preparation course <span class="cnt">Endowed from on High · tap a box to mark a lesson</span></div>
       <div id="courseGrid"></div>
+      <div id="classApp"></div>
       <div class="sect">Returning to the temple</div>
       <div class="pipe" id="pipeReturn"></div>
       <div class="sect">Families preparing to be sealed</div>
@@ -584,6 +585,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const COL = "members", LEDGER = "ledger";
+const LESSONS_URL = "https://script.google.com/macros/s/AKfycbyH9Wb2w8gBZDXxnjhHwCULCWyqfymrQNKZA-ofE0Q84xsRVdVsA0V23ukeTRRd1EIG/exec";   // the Google script that collects finished lessons
 
 /* =====================================================================
    CONSTANTS — paths, stages, lessons, chart, resources
@@ -620,7 +622,7 @@ const CHART_SHORT = ["","Self","Father","Mother","Grandfather","Grandmother","Gr
 const CJC="https://www.churchofjesuschrist.org/study/manual/";
 const RES = [
   // ---- first time
-  {id:"efohapp", cat:"first", t:"Temple Class App — Endowed from on High (read or listen)", u:"https://filipefa1998-sudo.github.io/Temple-Class-App/", d:"All 7 lessons on a phone or computer"},
+  {id:"efohapp", cat:"first", t:"Temple Class App — Endowed from on High (read or listen)", u:"https://filipefa1998-sudo.github.io/Temple-Class-App/", d:"All 7 lessons on a phone or computer; finished lessons show in this tracker"},
   {id:"efoh", cat:"first", t:"Endowed from on High — Temple Preparation Course (all 7 lessons)", u:CJC+"endowed-from-on-high?lang=eng", d:"The Church's temple preparation course"},
   {id:"efoh1",cat:"first", t:"Lesson 1: The Temple Teaches about the Great Plan of Salvation", u:lessonUrl(1)},
   {id:"efoh2",cat:"first", t:"Lesson 2: We Must Be Worthy to Enter the Temple", u:lessonUrl(2)},
@@ -951,6 +953,7 @@ onAuthStateChanged(auth, function(user){
     $("meEmail").textContent=user.email||"(unknown)"; armIdle(); renderAll(); startSync();
   } else {
     clearIdle(); if(unsub){ unsub(); unsub=null; } if(unsubL){ unsubL(); unsubL=null; }
+    reports=[]; loaded={}; reportsOff=""; reportsAt=0; reportBusy={}; reportPick={};
     data=[]; ledger=[]; allData=[]; movedData=[]; _units=null; dirPlan=null; closeAllModals();
     appEl.style.display="none"; gate.style.display="flex";
     $("gateLoading").style.display="none"; $("gateLogin").style.display="block";
@@ -991,12 +994,13 @@ function startSync(){
     allData=[]; snap.forEach(function(d){ const o=d.data(); o.id=d.id; allData.push(o); });
     allData.sort(function(a,b){ return (a.name||"").localeCompare(b.name||""); });
     data=allData.filter(function(p){ return !p.movedOut; }); movedData=allData.filter(function(p){ return !!p.movedOut; });
-    _units=null; syncError("members",null); renderAll();
+    _units=null; loaded.members=true; syncError("members",null); renderAll(); applyReports();
   }, function(err){ syncError("members",err); });
   if(!unsubL) unsubL=onSnapshot(collection(db,LEDGER), function(snap){
     ledger=[]; snap.forEach(function(d){ const o=d.data(); o.id=d.id; ledger.push(o); });
-    syncError("ledger",null); renderHistory(); if(typeof renderKpi==="function") renderKpi();
+    loaded.ledger=true; syncError("ledger",null); renderHistory(); if(typeof renderKpi==="function") renderKpi(); applyReports();
   }, function(err){ syncError("ledger",err); });
+  loadReports();
 }
 const syncErrs={};
 function syncError(w,err){
@@ -1035,6 +1039,7 @@ function gotoView(v){
   document.querySelectorAll("nav.tabs button").forEach(function(b){ b.classList.toggle("active", b.dataset.view===v); });
   document.querySelectorAll(".view").forEach(function(s){ s.classList.toggle("active", s.id==="view-"+v); });
   window.scrollTo(0,0);
+  if(v==="temple") loadReports();
 }
 document.querySelectorAll("nav.tabs button").forEach(function(b){ b.addEventListener("click", function(){ gotoView(b.dataset.view); }); });
 document.addEventListener("click", function(e){
@@ -1237,6 +1242,96 @@ $("courseGrid").addEventListener("change", function(e){
   ls.sort();
   const patch=Object.assign(p.v2?{}:upgradeFields(p),{id:p.id,lessons:ls,updated:todayStr()});
   writeMember(patch).then(function(){ return syncAutoLedger(Object.assign({},p,patch),p); }).catch(function(err){ toast("Could not save: "+(err.code||err.message)); cb.checked=!cb.checked; });
+});
+
+/* =====================================================================
+   CLASS APP — lessons people finish in the Temple Class App
+   The app sends them to a Google script, and this page asks the script for the list,
+   using the signed-in person's own token as proof. Nothing here is open to the app.
+   Each phone or computer has one entry: {id, name, lessons:[1..7], updated}. Anyone
+   with the app can send one, so entries are untrusted text. On the member's record:
+     appIds      the class app records that belong to this member
+     appLessons  lessons already carried over, so one a leader unticks stays unticked
+   ===================================================================== */
+let reports=[], loaded={}, reportsOff="", reportsAt=0, reportBusy={}, reportPick={};
+function readReport(id,o){
+  const ls=Array.isArray(o.lessons)?o.lessons:[];
+  return {id:id, name:String(o.name||"").slice(0,101), updated:/^\d{4}-\d{2}-\d{2}$/.test(o.updated)?o.updated:"",
+    lessons:[1,2,3,4,5,6,7].filter(function(n){ return ls.indexOf(n)>=0; })};
+}
+function askScript(o){
+  const u=auth.currentUser; if(!u) return Promise.reject(new Error("signed out"));
+  return u.getIdToken().then(function(t){
+    return fetch(LESSONS_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({token:t},o))});
+  }).then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+    .then(function(j){ if(!j||j.ok!==true) throw new Error((j&&j.error)||"no answer"); if(auth.currentUser!==u) throw new Error("signed out"); return j; });
+}
+function loadReports(){
+  if(!auth.currentUser || Date.now()-reportsAt<30000) return;
+  reportsAt=Date.now();
+  askScript({type:"read"}).then(function(j){
+    reports=(Array.isArray(j.people)?j.people:[]).filter(function(o){ return o && /^[0-9a-f]{32}$/.test(o.id); }).map(function(o){ return readReport(o.id,o); });
+    reports.sort(function(a,b){ return a.name.localeCompare(b.name); });
+    loaded.reports=true; reportsOff=""; renderClassApp(); applyReports();
+  }).catch(function(e){
+    if(!auth.currentUser) return;
+    reportsOff=e.message==="no name"?"Lesson updates from the class app aren't turned on yet. The Google script needs its new version."
+      :"Couldn't get lesson updates from the class app just now. Open this tab again in a minute.";
+    renderClassApp();
+  });
+}
+document.addEventListener("visibilitychange", function(){ if(document.visibilityState==="visible" && currentView==="temple") loadReports(); });
+function personKey(raw){ const n=splitName(raw,true); return n?fullKey(n.display):""; }
+function reportOwner(r){ return allData.find(function(p){ return isIndiv(p) && (p.appIds||[]).indexOf(r.id)>=0; })||null; }
+/* Only a full name that belongs to exactly one member is matched without asking. */
+function sameName(r){ const k=personKey(r.name), m=k?data.filter(function(p){ return isIndiv(p) && personKey(p.name)===k; }):[]; return m.length===1?m[0]:null; }
+function likelyMember(r){ const n=splitName(r.name,true); if(!n) return null; const k=nameKey(n.first,n.last);
+  const m=data.filter(function(p){ return isIndiv(p) && keyOfExisting(p)===k; }); return m.length===1?m[0]:null; }
+function applyReports(){
+  if(!loaded.members||!loaded.ledger||!loaded.reports) return;
+  reports.forEach(function(r){ const p=reportOwner(r)||sameName(r); if(p && !p.movedOut) carryOver(r,p).catch(function(){}); });
+}
+/* Adds the finished lessons to the member. Never unticks anything. */
+function carryOver(r,p){
+  const seen=p.appLessons||[], fresh=r.lessons.filter(function(n){ return seen.indexOf(n)<0; }), linked=(p.appIds||[]).indexOf(r.id)>=0;
+  if((linked && !fresh.length) || reportBusy[r.id]) return Promise.resolve();
+  reportBusy[r.id]=true;
+  const old=norm(p).lessons, patch=Object.assign(p.v2?{}:upgradeFields(p),{id:p.id,appIds:arrayUnion(r.id),updated:todayStr()});
+  if(fresh.length){ patch.appLessons=arrayUnion.apply(null,fresh); patch.lessons=p.v2?arrayUnion.apply(null,fresh):Array.from(new Set(old.concat(fresh))).sort(); }
+  const full=Object.assign({},p,p.v2?{}:upgradeFields(p),{lessons:Array.from(new Set(old.concat(fresh))).sort()});
+  return writeMember(patch).then(function(){ delete reportBusy[r.id]; applyReports(); return fresh.length?syncAutoLedger(full,p):null; });
+  // after a failed write the record stays busy, so it isn't retried in a loop; reloading tries again
+}
+function renderClassApp(){
+  const el=$("classApp"), head='<div class="sect">From the class app</div>';
+  if(reportsOff){ el.innerHTML=head+'<div class="empty">'+esc(reportsOff)+'</div>'; return; }
+  const open=reports.filter(function(r){ return !reportOwner(r) && !sameName(r); });
+  const hidden=reports.map(function(r){ return {r:r,p:reportOwner(r)}; }).filter(function(x){ return x.p && !x.p.movedOut && norm(x.p).path!=="first"; });
+  if(!open.length && !hidden.length){ el.innerHTML=""; return; }
+  const info=function(r){ return '<b>'+esc(r.name||"(no name)")+'</b><div class="umeta">'+r.lessons.length+' of 7 lessons'+(r.updated?" · "+esc(fmtDate(r.updated,true)):"")+'</div>'; };
+  let h=head;
+  if(open.length){
+    const people=data.filter(isIndiv);
+    h+='<div class="hint" style="margin:-4px 0 8px">These names don\'t match one member exactly. Choose who each person is, and their lessons will tick themselves from then on. Not in the tracker yet? Add them under Families &amp; Members first.</div><div class="listcard">'+
+      open.map(function(r){ const g=likelyMember(r), sel=reportPick[r.id]!==undefined?reportPick[r.id]:(g?g.id:"");
+        return '<div class="fu"><div class="body" style="cursor:default">'+info(r)+'</div><div class="acts" style="display:flex;gap:6px;flex-wrap:wrap"><select data-rpick="'+esc(r.id)+'" aria-label="Who is '+esc(r.name)+'?" style="max-width:210px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:#fff"><option value="">Choose a member…</option>'+
+          people.map(function(p){ return '<option value="'+esc(p.id)+'"'+(p.id===sel?" selected":"")+'>'+esc(p.name||"—")+(p.household?" ("+esc(p.household)+")":"")+'</option>'; }).join("")+
+          '</select><button class="btn gold sm" data-rlink="'+esc(r.id)+'">Link</button><button class="btn ghost sm" data-rdel="'+esc(r.id)+'">Remove</button></div></div>'; }).join("")+'</div>';
+  }
+  if(hidden.length) h+='<div class="hint" style="margin:10px 0 8px">Taking the lessons, but their temple path isn\'t “Preparing for the first time”, so they aren\'t in the list above. Tap a name to open it.</div><div class="listcard">'+
+    hidden.map(function(x){ return '<div class="fu"><div class="body" data-person="'+esc(x.p.id)+'">'+info(Object.assign({},x.r,{name:x.p.name}))+'</div></div>'; }).join("")+'</div>';
+  el.innerHTML=h;
+}
+$("classApp").addEventListener("change", function(e){ const s=e.target.closest("[data-rpick]"); if(s) reportPick[s.dataset.rpick]=s.value; });
+$("classApp").addEventListener("click", function(e){
+  const l=e.target.closest("[data-rlink]"), d=e.target.closest("[data-rdel]"); if(!l&&!d) return;
+  const r=reports.find(function(x){ return x.id===(l?l.dataset.rlink:d.dataset.rdel); }); if(!r) return;
+  const fail=function(err){ delete reportBusy[r.id]; toast("Could not save: "+(err.code||err.message)); };
+  if(d){ if(confirm("Remove "+(r.name||"this person")+" from this list? They come back if they finish another lesson.")) { d.disabled=true; askScript({type:"remove",id:r.id}).then(function(){ reports=reports.filter(function(x){ return x.id!==r.id; }); renderClassApp(); }).catch(function(err){ d.disabled=false; fail(err); }); } return; }
+  const sel=$("classApp").querySelector('[data-rpick="'+r.id+'"]'), p=data.find(function(x){ return x.id===sel.value; });
+  if(!p){ toast("Choose a member first."); return; }
+  l.disabled=true;
+  carryOver(r,p).then(function(){ toast("Linked to "+p.name); }).catch(function(err){ l.disabled=false; fail(err); });
 });
 
 /* =====================================================================
@@ -1878,7 +1973,11 @@ $("saveBtn").addEventListener("click", function(){
     if(!Object.keys(patch).length){ closeModal(); return; }
   }
   patch.id=id; patch.updated=todayStr();
-  const full=Object.assign({},orig,patch);
+  // lessons that arrived from the class app while this window was open are kept
+  const cur=isNew?null:data.find(function(x){return x.id===id;}), had=orig.appLessons||[];
+  const arrived=((cur&&cur.appLessons)||[]).filter(function(n){ return had.indexOf(n)<0; });
+  if(arrived.length && patch.lessons) patch.lessons=Array.from(new Set(patch.lessons.concat(arrived))).sort();
+  const full=Object.assign({},orig,arrived.length?{lessons:cur.lessons}:{},patch);
   $("saveBtn").disabled=true;
   writeMember(patch).then(function(){
     closeModal(); toast("Saved");
@@ -2707,7 +2806,7 @@ $("movedList").addEventListener("click", function(e){ const b=e.target.closest("
 function renderAll(){
   KL={};
   _units=null; data.forEach(function(p){ p.__n=null; });
-  fillDatalists(); renderWeek(); renderPeople(); renderTemple(); renderFh(); renderOrgs(); renderAgeMoves(); renderKpi(); renderRes(); renderReport(); renderHistory(); renderDanger(); renderMoved();
+  fillDatalists(); renderWeek(); renderPeople(); renderTemple(); renderClassApp(); renderFh(); renderOrgs(); renderAgeMoves(); renderKpi(); renderRes(); renderReport(); renderHistory(); renderDanger(); renderMoved();
   if(batchOverlay.classList.contains("show")) renderBatch();
 }
 </script>
