@@ -513,6 +513,12 @@
         <div id="tidyPreview" style="margin-top:12px"></div>
         <div class="smsg" id="tidyMsg"></div>
       </div>
+      <div class="panel wide" id="recPanel" style="display:none">
+        <h3>Recommend expiration (private)</h3>
+        <p>Only the people named for this in the database rules can see when a recommend expires or that it has expired. You're one of them. It's left out of the Council Report.</p>
+        <p id="recNote"></p>
+        <div class="row"><button class="btn gold" id="recMove"></button></div><div class="smsg" id="recMsg"></div>
+      </div>
       <div class="panel wide" id="movedPanel" style="display:none">
         <h3>Moved out</h3>
         <p>People marked as moved out are hidden from every list but kept, with their history. Restore anyone who comes back, or who was marked by mistake.</p>
@@ -570,7 +576,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { getFirestore, collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch, arrayUnion }
+import { getFirestore, collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch, arrayUnion, deleteField }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -584,7 +590,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-const COL = "members", LEDGER = "ledger";
+const COL = "members", LEDGER = "ledger", REC_COL = "recommendDates";   // REC_COL: only the people named in the database rules can open it
 const LESSONS_URL = "https://script.google.com/macros/s/AKfycbyH9Wb2w8gBZDXxnjhHwCULCWyqfymrQNKZA-ofE0Q84xsRVdVsA0V23ukeTRRd1EIG/exec";   // the Google script that collects finished lessons
 
 /* =====================================================================
@@ -742,12 +748,26 @@ function relOf(p){ return p.relation||""; }
 const REC_OPTS=[["","Not set"],["active","Active recommend"],["limited","Youth recommend (limited-use)"],["expired","Expired"],["none","Doesn't have one"]];
 const REC_OPTS_YOUTH=[["","Not set"],["limited","Youth recommend (limited-use)"],["expired","Expired"],["none","Doesn't have one"]];
 const REC_LABEL={active:"Recommend",limited:"Youth recommend",expired:"Recommend expired",none:"No recommend"};
+/* Recommend expiration is private. It is kept in its own collection (REC_COL), and the database rules decide who can open it:
+   recViewer turns true only when the database lets this account read it. Member records never carry the date or "expired". */
+let recDates={}, recLegacy={}, recViewer=false, recHide=false;
+function recPriv(p){ return (recViewer&&!recHide&&p&&p.id)?Object.assign({},recLegacy[p.id],recDates[p.id]):{}; }
+function recExpiresOf(p){ return recPriv(p).recExpires||""; }
+function recStatusOf(p){ return (p&&p.recStatus)||(recPriv(p).expired?"expired":""); }
+/* Takes the private part off a member record as it loads; what is left is what the committee sees. */
+function splitRec(o){
+  const old={}; if(o.recExpires) old.recExpires=o.recExpires; if(o.recStatus==="expired"){ old.expired=true; o.recStatus=""; }
+  delete o.recExpires; return old;
+}
+function recWrite(b,id,priv){ b.set(doc(db,REC_COL,id),{id:id,recExpires:priv.recExpires||"",expired:!!priv.expired,updated:todayStr()}); }
+const REC_BLANK=function(){ return recViewer&&!recHide?"Not set":"Not listed"; };
+function recOpts(list){ return recViewer?list:list.filter(function(o){ return o[0]!=="expired"; }).map(function(o){ return o[0]?o:["","Not listed"]; }); }
 function recState(p){
-  const s=p.recStatus||"";
-  if((s==="active"||s==="limited") && p.recExpires && daysUntil(p.recExpires)<0) return "expired";   // past its expiry date
+  const s=recStatusOf(p), x=recExpiresOf(p);
+  if((s==="active"||s==="limited") && x && daysUntil(x)<0) return "expired";   // past its expiry date
   return s;
 }
-function recExpiringSoon(p){ const s=recState(p); if(s!=="active"&&s!=="limited") return false; const d=daysUntil(p.recExpires); return d!==null && d<=60; }
+function recExpiringSoon(p){ const s=recState(p); if(s!=="active"&&s!=="limited") return false; const d=daysUntil(recExpiresOf(p)); return d!==null && d<=60; }
 const MEMBERSHIP=[["","Member of the Church"],["friend","Friend — not a member"]];
 const RECORDS=[["","Records are in the ward"],["notin","Records not in the ward yet"],["requested","Records requested — waiting"]];
 function isFriend(p){ return (p&&p.membership)==="friend"; }
@@ -760,12 +780,12 @@ function recPill(p){
   if(norm(p).type==="Child") return "";
   if(isFriend(p)) return "";
   const s=recState(p);
-  if(!s) return ' <span class="pill p-grey" title="Temple recommend status not set yet">Rec. not set</span>';
+  if(!s) return ' <span class="pill p-grey" title="Temple recommend">Rec. '+REC_BLANK().toLowerCase()+'</span>';
   if(s==="none") return ' <span class="pill p-grey">No recommend</span>';
-  const soon=recExpiringSoon(p);
+  const soon=recExpiringSoon(p), x=recExpiresOf(p);
   const cls=s==="expired"?"p-danger":soon?"p-warn":"p-ok";
-  const txt=s==="expired"?"Rec. expired":(s==="limited"?"Youth rec.":"Recommend")+(soon?" · exp. "+fmtDate(p.recExpires,true):"");
-  return ' <span class="pill '+cls+'" title="Temple recommend'+(p.recExpires?" · expires "+esc(fmtDate(p.recExpires)):"")+'">'+esc(txt)+'</span>';
+  const txt=s==="expired"?"Rec. expired":(s==="limited"?"Youth rec.":"Recommend")+(soon?" · exp. "+fmtDate(x,true):"");
+  return ' <span class="pill '+cls+'" title="Temple recommend'+(x?" · expires "+esc(fmtDate(x)):"")+'">'+esc(txt)+'</span>';
 }
 function isFiance(p){ return relOf(p)==="Fiancé / Fiancée"; }
 function planTag(p){ if(!isFiance(p)||!p.planSealDate) return ""; return ' <span class="pill p-gold" title="Plan to be sealed'+(p.planSealTemple?' — '+esc(p.planSealTemple):'')+'">Sealing planned '+esc(fmtDate(p.planSealDate,true))+'</span>'; }
@@ -942,7 +962,7 @@ document.addEventListener("visibilitychange", function(){
 /* =====================================================================
    AUTH
    ===================================================================== */
-let unsub=null, unsubL=null;
+let unsub=null, unsubL=null, unsubR=null;
 const gate=$("gate"), appEl=$("app"), gateMsg=$("gateMsg");
 onAuthStateChanged(auth, function(user){
   if(user){
@@ -952,7 +972,8 @@ onAuthStateChanged(auth, function(user){
     gate.style.display="none"; appEl.style.display="flex";
     $("meEmail").textContent=user.email||"(unknown)"; armIdle(); renderAll(); startSync();
   } else {
-    clearIdle(); if(unsub){ unsub(); unsub=null; } if(unsubL){ unsubL(); unsubL=null; }
+    clearIdle(); if(unsub){ unsub(); unsub=null; } if(unsubL){ unsubL(); unsubL=null; } if(unsubR){ unsubR(); unsubR=null; }
+    recDates={}; recLegacy={}; recViewer=false;
     reports=[]; loaded={}; reportsOff=""; reportsAt=0; reportBusy={}; reportPick={};
     data=[]; ledger=[]; allData=[]; movedData=[]; _units=null; dirPlan=null; closeAllModals();
     appEl.style.display="none"; gate.style.display="flex";
@@ -991,7 +1012,7 @@ $("signoutBtn").addEventListener("click", function(){ clearLast(); signOut(auth)
    ===================================================================== */
 function startSync(){
   if(!unsub) unsub=onSnapshot(collection(db,COL), function(snap){
-    allData=[]; snap.forEach(function(d){ const o=d.data(); o.id=d.id; allData.push(o); });
+    allData=[]; recLegacy={}; snap.forEach(function(d){ const o=d.data(), old=splitRec(o); o.id=d.id; allData.push(o); if(Object.keys(old).length) recLegacy[o.id]=old; });
     allData.sort(function(a,b){ return (a.name||"").localeCompare(b.name||""); });
     data=allData.filter(function(p){ return !p.movedOut; }); movedData=allData.filter(function(p){ return !!p.movedOut; });
     _units=null; loaded.members=true; syncError("members",null); renderAll(); applyReports();
@@ -1000,24 +1021,29 @@ function startSync(){
     ledger=[]; snap.forEach(function(d){ const o=d.data(); o.id=d.id; ledger.push(o); });
     loaded.ledger=true; syncError("ledger",null); renderHistory(); if(typeof renderKpi==="function") renderKpi(); applyReports();
   }, function(err){ syncError("ledger",err); });
+  if(!unsubR) unsubR=onSnapshot(collection(db,REC_COL), function(snap){
+    recDates={}; snap.forEach(function(d){ recDates[d.id]=d.data(); }); recViewer=true; syncError("rec",null); renderAll();
+  }, function(err){   // refused: this account isn't one of the few who may see recommend expiration
+    unsubR=null; recDates={}; recViewer=false; syncError("rec",err.code==="permission-denied"?null:err); renderAll();
+  });
   loadReports();
 }
 const syncErrs={};
 function syncError(w,err){
   syncErrs[w]=err?(err.code||err.message||"error"):null;
-  const m=[]; if(syncErrs.members) m.push("Records could not load ("+syncErrs.members+")."); if(syncErrs.ledger) m.push("Milestones could not load ("+syncErrs.ledger+").");
+  const m=[]; if(syncErrs.members) m.push("Records could not load ("+syncErrs.members+")."); if(syncErrs.rec) m.push("Recommend dates could not load ("+syncErrs.rec+")."); if(syncErrs.ledger) m.push("Milestones could not load ("+syncErrs.ledger+").");
   const el=$("syncErr"); el.style.display=m.length?"block":"none";
   el.textContent=m.length?m.join(" ")+" Numbers on this page may be incomplete. If it says permission-denied, this account isn't on the committee list in the Firestore rules.":"";
 }
 function writeMember(patch){ return setDoc(doc(db,COL,patch.id),patch,{merge:true}); }
-function removeMember(id){ return deleteDoc(doc(db,COL,id)); }
+function removeMember(id){ const b=writeBatch(db); b.delete(doc(db,COL,id)); if(recDates[id]) b.delete(doc(db,REC_COL,id)); return b.commit(); }
 function writeLedger(e){ e.id=e.id||newId("l"); return setDoc(doc(db,LEDGER,e.id),e,{merge:true}); }
 function removeLedger(id){ return deleteDoc(doc(db,LEDGER,id)); }
 async function batchWrite(col,arr){
   for(let i=0;i<arr.length;i+=450){ const b=writeBatch(db); arr.slice(i,i+450).forEach(function(o){ b.set(doc(db,col,o.id),o,{merge:true}); }); await b.commit(); }
 }
 async function batchDelete(ids){
-  for(let i=0;i<ids.length;i+=450){ const b=writeBatch(db); ids.slice(i,i+450).forEach(function(id){ b.delete(doc(db,COL,id)); }); await b.commit(); }
+  for(let i=0;i<ids.length;i+=200){ const b=writeBatch(db); ids.slice(i,i+200).forEach(function(id){ b.delete(doc(db,COL,id)); if(recDates[id]) b.delete(doc(db,REC_COL,id)); }); await b.commit(); }
 }
 /* Make sure a family has its own record (needed to save helper, follow-ups, sealing). */
 function ensureFamilyRec(u){
@@ -1166,7 +1192,7 @@ const PEOPLE_FILTERS=[
 ];
 function renderPeople(){
   const U=units().list, q=lower($("search").value);
-  $("peopleChips").innerHTML=PEOPLE_FILTERS.map(function(f){ const n=U.filter(f[2]).length; return '<button class="chipbtn'+(peopleFilter===f[0]?" on":"")+'" data-pf="'+f[0]+'">'+f[1]+'<span class="n">'+n+'</span></button>'; }).join("");
+  $("peopleChips").innerHTML=PEOPLE_FILTERS.filter(function(f){ return f[0]!=="recsoon"||recViewer; }).map(function(f){ const n=U.filter(f[2]).length; return '<button class="chipbtn'+(peopleFilter===f[0]?" on":"")+'" data-pf="'+f[0]+'">'+f[1]+'<span class="n">'+n+'</span></button>'; }).join("");
   const f=(PEOPLE_FILTERS.find(function(x){return x[0]===peopleFilter;})||PEOPLE_FILTERS[0])[2];
   const rows=U.filter(f).filter(function(u){ if(!q) return true; return lower(u.name).indexOf(q)>=0||lower(u.helper).indexOf(q)>=0||u.members.some(function(p){return lower(p.name).indexOf(q)>=0;}); });
   $("peopleGrid").innerHTML=rows.length?rows.map(unitCard).join(""):'<div class="empty" style="grid-column:1/-1">'+(U.length?"No families or members match.":"No one entered yet. Tap “+ Add”, or import a list in Settings.")+'</div>';
@@ -1196,7 +1222,7 @@ function renderTemple(){
     kpi(P.filter(function(v){return v.onTemplePath&&!v.group;}).length,"On a path without a friend group","warn")+
     kpi(data.filter(function(p){ return isIndiv(p)&&recState(p)==="active"; }).length,"Active temple recommends","ok","people:all")+
     kpi(data.filter(function(p){ return isIndiv(p)&&recState(p)==="limited"; }).length,"Limited-use recommends (youth)","sky")+
-    kpi(data.filter(function(p){ return isIndiv(p)&&(recExpiringSoon(p)||recState(p)==="expired"); }).length,"Expiring soon or expired","warn","people:recsoon");
+    (!recViewer?"":kpi(data.filter(function(p){ return isIndiv(p)&&(recExpiringSoon(p)||recState(p)==="expired"); }).length,"Expiring soon or expired","warn","people:recsoon"));
 
   const who=function(v){ const u=unitOf(v.src); return u&&u.kind==="family"?u.name:""; };
   $("pipeFirst").innerHTML=FIRST_STAGES.map(function(s,i){
@@ -1582,8 +1608,8 @@ function kpiCharts(){
   const c1=chartCard("Households","How the ward's households are made up",stackBar("All households",hm)+legend(hm,U.length));
   // chart 2: recommends
   const recSeg=function(list,isYouth){ return [{label:isYouth?"Youth recommend":"Active",n:L(list.filter(function(v){return isYouth?(rs(v)==="limited"||rs(v)==="active"):rs(v)==="active";})),c:ST.good},
-    {label:"Expired",n:L(list.filter(function(v){return rs(v)==="expired";})),c:ST.bad},{label:"Doesn't have one",n:L(list.filter(function(v){return rs(v)==="none";})),c:ST.none},
-    {label:"Not set",n:L(list.filter(function(v){return !rs(v);})),c:ST.unset}]; };
+    {label:"Expired",priv:1,n:L(list.filter(function(v){return rs(v)==="expired";})),c:ST.bad},{label:"Doesn't have one",n:L(list.filter(function(v){return rs(v)==="none";})),c:ST.none},
+    {label:REC_BLANK(),n:L(list.filter(function(v){return !rs(v);})),c:ST.unset}].filter(function(x){ return !x.priv||(recViewer&&!recHide); }); };
   const ra=recSeg(adults,false), ry=recSeg(youth,true);
   const c2=chartCard("Temple recommends","Adults and youth by recommend status",stackBar("Adults",ra)+legend(ra,adults.length)+'<div style="height:10px"></div>'+stackBar("Youth",ry)+legend(ry,youth.length));
   // chart 3: first-time + returning pipeline
@@ -1614,7 +1640,7 @@ function renderKpi(){
   const today=todayStr(), yearAgo=todayStr(-365), monthAgo=todayStr(-30);
   const rs=function(v){ return recState(v.src); };
   let h='';
-  $("kpiSub").textContent="As of "+fmtDate(today)+" · "+pl(all.length,"member")+" in "+pl(fams.length,"family")+" and "+pl(singles.length+alone.length,"single household");
+  $("kpiSub").textContent="As of "+fmtDate(today)+" · "+pl(all.length,"member")+" in "+pl(fams.length,"family")+" and "+pl(singles.length+alone.length,"single household")+(recViewer?" · Includes private recommend expiration":"");
 
   h+='<div class="kpisec"><div class="sect" style="margin-top:4px">Highlights &amp; charts</div>'+kpiCharts()+'</div>';
   // 1. Ward at a glance
@@ -1641,12 +1667,12 @@ function renderKpi(){
         yNone=youth.filter(function(v){return rs(v)==="none";}), yUnset=youth.filter(function(v){return !rs(v);});
   const soon=all.filter(recExpiringSoon);
   h+='<div class="kpisec"><div class="sect">Temple recommends</div><div class="kpis">'+
-    kpi(L(aAct),"Adults with an active recommend","ok")+kpi(L(yAct),"Youth with a youth recommend","sky")+kpi(L(aExp.concat(yExp)),"Expired","danger","people:recsoon")+
-    kpi(L(soon),"Expiring in 60 days","warn","people:recsoon")+kpi(L(aUnset.concat(yUnset)),"Status not set yet","")+'</div>'+
-    '<div class="meters">'+meter("Adults — active recommend",L(aAct),adults.length,"var(--ok)")+meter("Adults — expired",L(aExp),adults.length,"var(--danger)")+
-    meter("Adults — don't have one",L(aNone),adults.length,"#9aa3ae")+meter("Adults — not set yet",L(aUnset),adults.length,"#d6d0c2")+
-    meter("Youth — youth recommend",L(yAct),youth.length,"var(--sky)")+meter("Youth — expired",L(yExp),youth.length,"var(--danger)")+
-    meter("Youth — don't have one",L(yNone),youth.length,"#9aa3ae")+meter("Youth — not set yet",L(yUnset),youth.length,"#d6d0c2")+'</div></div>';
+    kpi(L(aAct),"Adults with an active recommend","ok")+kpi(L(yAct),"Youth with a youth recommend","sky")+(recViewer?kpi(L(aExp.concat(yExp)),"Expired","danger","people:recsoon")+
+    kpi(L(soon),"Expiring in 60 days","warn","people:recsoon"):"")+kpi(L(aUnset.concat(yUnset)),recViewer?"Status not set yet":"Status not listed","")+'</div>'+
+    '<div class="meters">'+meter("Adults — active recommend",L(aAct),adults.length,"var(--ok)")+(recViewer?meter("Adults — expired",L(aExp),adults.length,"var(--danger)"):"")+
+    meter("Adults — don't have one",L(aNone),adults.length,"#9aa3ae")+meter("Adults — "+REC_BLANK().toLowerCase(),L(aUnset),adults.length,"#d6d0c2")+
+    meter("Youth — youth recommend",L(yAct),youth.length,"var(--sky)")+(recViewer?meter("Youth — expired",L(yExp),youth.length,"var(--danger)"):"")+
+    meter("Youth — don't have one",L(yNone),youth.length,"#9aa3ae")+meter("Youth — "+REC_BLANK().toLowerCase(),L(yUnset),youth.length,"#d6d0c2")+'</div></div>';
 
   // 3. Temple journey
   const endowed=adults.filter(function(v){return v.path==="endowed"||!!v.endowedOn;});
@@ -1743,7 +1769,9 @@ function fallbackCopy(t){ try{ const ta=document.createElement("textarea"); ta.v
 /* =====================================================================
    COUNCIL REPORT
    ===================================================================== */
-function renderReport(){
+/* The council report is made to be handed out, so it never carries recommend expiration, whoever prints it. */
+function renderReport(){ recHide=true; try{ buildReport(); } finally{ recHide=false; } }
+function buildReport(){
   const U=units().list, P=data.filter(isIndiv).map(norm);
   if(!data.length){ $("reportBody").innerHTML='<div class="empty">No one entered yet.</div>'; return; }
   const ad=P.filter(function(v){return v.type!=="Child";});
@@ -1756,10 +1784,8 @@ function renderReport(){
     kpi(L(P.filter(function(v){return v.found===15;})),"4-gen charts complete","ok")+
     kpi(P.reduce(function(a,v){return a+v.namesReady;},0),"Names ready for the temple","warn")+'</div>';
 
-  const rexp=data.filter(function(p){ return isIndiv(p)&&recExpiringSoon(p); }).sort(function(a,b){ return (a.recExpires||"").localeCompare(b.recExpires||""); });
   h+='<div class="sect">Temple recommends</div><div class="rp-list"><div class="rp-item" style="cursor:default"><b>'+data.filter(function(p){return isIndiv(p)&&recState(p)==="active";}).length+' active · '+
-    data.filter(function(p){return isIndiv(p)&&recState(p)==="limited";}).length+' limited-use · '+data.filter(function(p){return isIndiv(p)&&recState(p)==="expired";}).length+' expired</b>'+
-    '<div class="s">Expiring in 60 days: '+(rexp.map(function(p){ return esc(p.name)+" ("+esc(fmtDate(p.recExpires,true))+")"; }).join(", ")||"none")+'</div></div></div>';
+    data.filter(function(p){return isIndiv(p)&&recState(p)==="limited";}).length+' limited-use</b></div></div>';
   const up=upcomingTemple(90);
   h+='<div class="sect">Coming up at the temple (90 days)</div>'+(up.length?'<div class="rp-list">'+up.map(function(x){
     return '<div class="rp-item" '+(x.person?'data-person="'+esc(x.person)+'"':'data-unit="'+esc(x.unit)+'"')+'><b>'+esc(fmtDate(x.d))+'</b> — '+esc(x.t)+': '+esc(x.who)+(x.temple?' <span class="s">· '+esc(x.temple)+'</span>':'')+'</div>'; }).join("")+'</div>':'<div class="hint">None scheduled.</div>');
@@ -1834,7 +1860,7 @@ function openPerson(id,prefillHousehold){
   const p=id?data.find(function(x){return x.id===id;}):null;
   if(id&&!p){ toast("That member was removed."); return; }
   const v=p?norm(p):norm({id:"",household:prefillHousehold||"",v2:true});
-  editing={kind:"person",id:id||null,orig:p?Object.assign({},p):{},prefillHousehold:prefillHousehold||""};
+  editing={kind:"person",id:id||null,orig:p?Object.assign({},p):{},recViewer:recViewer,priv:p?recPriv(p):{},prefillHousehold:prefillHousehold||""};
   const u=p?unitOf(p):null, single=!(v.household||prefillHousehold);
   $("modalTitle").textContent=p?(p.name||"Member"):"Add a member";
   $("deleteBtn").style.visibility=p?"visible":"hidden"; $("deleteBtn").textContent="Delete";
@@ -1860,7 +1886,7 @@ function openPerson(id,prefillHousehold){
     fld("Sealing date",inDate("sealDate",p&&p.sealDate))+fld("Temple",inText("sealTemple",p&&p.sealTemple,"e.g. Jordan River Utah"))+'</div></div>';
   // temple journey
   h+='<div class="msec" id="templeSec"><h4>Temple</h4><div class="hint" id="templeHint">Recommend status, then the path that fits them now.</div>'+
-    '<div class="grid2" style="margin-bottom:14px">'+fld("Temple recommend",inSel("recStatus",v.type==="Youth"?REC_OPTS_YOUTH.concat((p&&p.recStatus==="active")?[["active","Active recommend"]]:[]):REC_OPTS,(p&&p.recStatus)||""))+fld("Recommend expires",inDate("recExpires",(p&&p.recExpires)||""))+'</div>'+
+    '<div class="grid2" style="margin-bottom:14px">'+fld("Temple recommend",inSel("recStatus",recOpts(v.type==="Youth"?REC_OPTS_YOUTH.concat((p&&p.recStatus==="active")?[["active","Active recommend"]]:[]):REC_OPTS),recStatusOf(p)))+(recViewer?fld("Recommend expires (private)",inDate("recExpires",recExpiresOf(p))):"")+'</div>'+
     '<div class="cond youthOnly" style="margin-top:4px"><div class="grid2">'+fld("Temple friend group (who they go with)",inText("templeGroup",v.group,"e.g. Youth baptistry group","groupOptions"))+'</div></div>'+
     '<div id="pathArea"><input type="hidden" data-k="templePath" value="'+esc(v.path)+'">'+
     '<div class="pathpick">'+Object.keys(PATHS).map(function(k){ return '<button type="button" class="pathbtn'+(v.path===k?" on":"")+'" data-path="'+k+'"><b>'+esc(PATHS[k].label)+'</b><small>'+esc(PATHS[k].hint)+'</small></button>'; }).join("")+'</div>'+
@@ -1964,13 +1990,16 @@ $("saveBtn").addEventListener("click", function(){
     const o=editing.orig||{}; if((rec.recIssued&&rec.recIssued!==o.recIssued)||(rec.recRenewed&&rec.recRenewed!==o.recRenewed)) rec.recStatus="active";
   }
   if(!isNew && !data.find(function(x){return x.id===editing.id;}) && !confirm("Someone else removed this member while you were editing. Save it back?")) return;
-  const id=editing.id||newId("m");
+  // recommend expiration is saved apart from the member record
+  const id=editing.id||newId("m"), was=editing.priv, priv=editing.recViewer?{recExpires:rec.recExpires||"",expired:rec.recStatus==="expired"}:null;
+  const privChanged=!!priv && (priv.recExpires!==(was.recExpires||"") || priv.expired!==!!was.expired);
+  delete rec.recExpires; if(rec.recStatus==="expired") rec.recStatus="";
   let patch=isNew?Object.assign({recordType:"Individual"},rec,{v2:true}):{};
   if(!isNew){
     if(!orig.v2) Object.assign(patch, upgradeFields(orig));
     const base=orig.v2?orig:Object.assign({},orig,upgradeFields(orig));
     Object.keys(rec).forEach(function(k){ if(!same(rec[k], base[k]===undefined?(typeof rec[k]==="boolean"?false:Array.isArray(rec[k])?[]:""):base[k])) patch[k]=rec[k]; });
-    if(!Object.keys(patch).length){ closeModal(); return; }
+    if(!Object.keys(patch).length && !privChanged){ closeModal(); return; }
   }
   patch.id=id; patch.updated=todayStr();
   // lessons that arrived from the class app while this window was open are kept
@@ -1979,7 +2008,12 @@ $("saveBtn").addEventListener("click", function(){
   if(arrived.length && patch.lessons) patch.lessons=Array.from(new Set(patch.lessons.concat(arrived))).sort();
   const full=Object.assign({},orig,arrived.length?{lessons:cur.lessons}:{},patch);
   $("saveBtn").disabled=true;
-  writeMember(patch).then(function(){
+  const b=writeBatch(db); b.set(doc(db,COL,id),patch,{merge:true});
+  if(priv && (privChanged||recLegacy[id])){
+    recWrite(b,id,priv);
+    if(recLegacy[id]) b.set(doc(db,COL,id),{recExpires:deleteField(),recStatus:rec.recStatus||""},{merge:true});
+  }
+  b.commit().then(function(){
     closeModal(); toast("Saved");
     return syncAutoLedger(full,orig).catch(function(e){ toast("Saved, but the milestone could not be recorded: "+(e.code||e.message)); });
   }).catch(function(e){ alert("Save failed: "+(e.code||e.message)); }).finally(function(){ $("saveBtn").disabled=false; });
@@ -2377,8 +2411,10 @@ $("resetPwBtn").addEventListener("click", function(){
 function downloadBlob(blob,name){ const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); },4000); }
 function clean(o){ const c=Object.assign({},o); delete c.__n; return c; }
 $("exportBtn").addEventListener("click", function(){
-  downloadBlob(new Blob([JSON.stringify({exported:new Date().toISOString(),members:allData.map(clean),ledger:ledger},null,2)],{type:"application/json"}),"temple-fh-backup-"+todayStr()+".json");
-  const m=$("ioMsg"); m.className="smsg ok"; m.textContent="Backup downloaded ("+allData.length+" records, "+ledger.length+" milestones).";
+  const priv=allData.map(function(p){ return Object.assign({id:p.id},recPriv(p)); }).filter(function(x){ return x.recExpires||x.expired; })
+    .map(function(x){ return {id:x.id,recExpires:x.recExpires||"",expired:!!x.expired}; });
+  downloadBlob(new Blob([JSON.stringify(Object.assign({exported:new Date().toISOString(),members:allData.map(clean),ledger:ledger},priv.length?{recommendDates:priv}:{}),null,2)],{type:"application/json"}),"temple-fh-backup-"+todayStr()+".json");
+  const m=$("ioMsg"); m.className="smsg ok"; m.textContent="Backup downloaded ("+allData.length+" records, "+ledger.length+" milestones)."+(priv.length?" It includes private recommend expiration dates, so don't share this file with the rest of the committee.":"");
 });
 $("importBtn").addEventListener("click", function(){ $("importFile").click(); });
 $("importFile").addEventListener("change", function(e){
@@ -2388,14 +2424,41 @@ $("importFile").addEventListener("change", function(e){
       const obj=JSON.parse(r.result), arr=Array.isArray(obj)?obj:obj.members; if(!Array.isArray(arr)) throw 0;
       const led=(!Array.isArray(obj)&&Array.isArray(obj.ledger))?obj.ledger:[];
       if(!confirm("Restore "+arr.length+" records"+(led.length?" and "+led.length+" milestones":"")+"? Matching records are overwritten with the backup.")) return;
-      arr.forEach(function(p,i){ if(!p.id) p.id="m"+Date.now()+"_"+i; delete p.__n; }); led.forEach(function(x,i){ if(!x.id) x.id="l"+Date.now()+"_"+i; });
+      arr.forEach(function(p,i){ if(!p.id) p.id="m"+Date.now()+"_"+i; delete p.__n; });
+      // dates in the file go to the private collection, or are left out for anyone who can't see them
+      const dates={}; arr.forEach(function(p){ const old=splitRec(p); if(Object.keys(old).length) dates[p.id]=old; });
+      (Array.isArray(obj.recommendDates)?obj.recommendDates:[]).forEach(function(x){ if(x&&x.id) dates[x.id]=x; });
+      const dIds=Object.keys(dates), skipped=dIds.length&&!recViewer;
+      led.forEach(function(x,i){ if(!x.id) x.id="l"+Date.now()+"_"+i; });
       m.className="smsg"; m.textContent="Restoring…";
-      batchWrite(COL,arr).then(function(){ return batchWrite(LEDGER,led); })
-        .then(function(){ m.className="smsg ok"; m.textContent="Restored "+arr.length+" records"+(led.length?" and "+led.length+" milestones":"")+"."; })
+      batchWrite(COL,arr).then(function(){ return batchWrite(LEDGER,led); }).then(function(){ return recViewer?saveRecDates(dIds,dates):0; })
+        .then(function(){ m.className="smsg ok"; m.textContent="Restored "+arr.length+" records"+(led.length?" and "+led.length+" milestones":"")+"."+(skipped?" Recommend expiration dates in the file were left out, because this account can't see them.":""); })
         .catch(function(err){ m.className="smsg err"; m.textContent="Restore stopped partway: "+(err.code||err.message)+". It's safe to run again."; });
     }catch(err){ m.className="smsg err"; m.textContent="Could not read that file."; }
   };
   r.readAsText(f); e.target.value="";
+});
+async function saveRecDates(ids,src){
+  for(let i=0;i<ids.length;i+=400){ const b=writeBatch(db); ids.slice(i,i+400).forEach(function(id){ recWrite(b,id,src[id]); }); await b.commit(); }
+}
+/* Dates saved before they became private still sit on the member records. This moves them out. */
+function renderRecPanel(){
+  const n=Object.keys(recLegacy).length;
+  $("recPanel").style.display=recViewer?"block":"none";
+  $("recMove").style.display=n?"":"none"; $("recMove").textContent="Move "+pl(n,"person")+" now";
+  $("recNote").textContent=n?pl(n,"person")+(n===1?" still has":" still have")+" a date or an “Expired” status on the shared record, where the rest of the committee could get to it. Move them to finish making this private.":"All recommend expiration information is private.";
+}
+$("recMove").addEventListener("click", async function(){
+  const ids=Object.keys(recLegacy), m=$("recMsg"), btn=$("recMove"); if(!ids.length||!recViewer) return;
+  btn.disabled=true; m.className="smsg"; m.textContent="Moving…";
+  const old=recLegacy, priv=recDates, shared={}; allData.forEach(function(p){ shared[p.id]=p.recStatus||""; });
+  try{
+    for(let i=0;i<ids.length;i+=200){ const b=writeBatch(db);
+      ids.slice(i,i+200).forEach(function(id){ recWrite(b,id,Object.assign({},old[id],priv[id])); b.set(doc(db,COL,id),{recExpires:deleteField(),recStatus:shared[id]},{merge:true}); });
+      await b.commit(); }
+    m.className="smsg ok"; m.textContent="Done. "+pl(ids.length,"person")+" moved.";
+  }catch(err){ m.className="smsg err"; m.textContent="Stopped partway: "+(err.code||err.message)+". Nothing was lost, and it's safe to run again."; }
+  btn.disabled=false;
 });
 function renderDanger(){
   const ind=data.filter(isIndiv).length, hh=data.filter(isHouse).length;
@@ -2806,7 +2869,7 @@ $("movedList").addEventListener("click", function(e){ const b=e.target.closest("
 function renderAll(){
   KL={};
   _units=null; data.forEach(function(p){ p.__n=null; });
-  fillDatalists(); renderWeek(); renderPeople(); renderTemple(); renderClassApp(); renderFh(); renderOrgs(); renderAgeMoves(); renderKpi(); renderRes(); renderReport(); renderHistory(); renderDanger(); renderMoved();
+  fillDatalists(); renderWeek(); renderPeople(); renderTemple(); renderClassApp(); renderFh(); renderOrgs(); renderAgeMoves(); renderKpi(); renderRes(); renderReport(); renderHistory(); renderDanger(); renderRecPanel(); renderMoved();
   if(batchOverlay.classList.contains("show")) renderBatch();
 }
 </script>
