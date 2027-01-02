@@ -34,21 +34,32 @@
   a{color:var(--sky)}
 
   /* ---------- sign-in ---------- */
-  #gate{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:60;padding:24px;
+  #gate{position:fixed;inset:0;display:flex;overflow-y:auto;z-index:60;padding:24px;
     background:radial-gradient(130% 90% at 50% 0%,#ffffff 0%,#f6f1e4 45%,#e7f0fa 100%)}
-  .gatecard{width:100%;max-width:380px;text-align:center;background:#fff;border:1px solid var(--gold-line);border-radius:20px;padding:34px 28px;box-shadow:0 18px 50px rgba(60,72,90,.12)}
+  .gatecard{width:100%;max-width:380px;margin:auto;text-align:center;background:#fff;border:1px solid var(--gold-line);border-radius:20px;padding:34px 28px;box-shadow:0 18px 50px rgba(60,72,90,.12)}
   .crest{width:66px;height:66px;margin:0 auto 16px;border:2px solid var(--gold);border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--gold-soft)}
   .crest svg{width:34px;height:34px;fill:var(--gold)}
   .gatecard h1{font-family:Georgia,serif;font-size:23px;color:var(--ink);font-weight:600;margin-bottom:4px}
   .gatecard .sub{font-size:14px;color:var(--muted);margin-bottom:4px}
   .gatecard .sacred{font-size:13px;color:var(--gold-deep);font-style:italic;margin-bottom:22px}
-  .gate-in{width:100%;padding:12px 14px;border-radius:11px;border:1px solid var(--line);background:#fdfcf9;font-size:15px;margin-bottom:10px}
+  .gate-in{width:100%;padding:12px 14px;border-radius:11px;border:1px solid var(--line);background:#fdfcf9;font-size:16px;margin-bottom:10px}
   .gate-in:focus{outline:none;border-color:var(--gold)}
   .gatebtn{width:100%;margin-top:4px;padding:13px;border-radius:11px;background:var(--gold);color:#fff;font-weight:700;font-size:14.5px;letter-spacing:.3px}
   .gatebtn[disabled]{opacity:.6}
   .gatemsg{min-height:18px;margin-top:12px;font-size:14px;color:var(--danger)}
   .gatemsg.good{color:var(--ok)}.gatemsg.info{color:var(--gold-deep)}
   .forgot{margin-top:10px;font-size:13.5px;color:var(--muted);text-decoration:underline}
+  .pwrow{position:relative}.pwrow .gate-in{padding-right:66px}
+  .pwshow{position:absolute;right:6px;top:5px;padding:8px 10px;font-size:13.5px;font-weight:600;color:var(--gold-deep)}
+  .gatehelp{margin-top:16px;border-top:1px solid var(--line);padding-top:12px;text-align:left;font-size:14px;color:var(--text)}
+  .gatehelp summary{cursor:pointer;text-align:center;font-weight:600;color:var(--gold-deep);padding:4px 0}
+  .gatehelp ul{padding-left:18px;margin-top:8px}.gatehelp li{margin-bottom:8px}
+  .guide{max-width:820px}
+  .guide details{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);margin-bottom:10px}
+  .guide summary{cursor:pointer;padding:14px 16px;font-weight:600;font-size:15.5px;color:var(--ink)}
+  .guide .gb{padding:0 18px 16px;font-size:15px}
+  .guide .gb p{margin-bottom:9px}.guide .gb ol,.guide .gb ul{padding-left:22px;margin-bottom:10px}.guide .gb li{margin-bottom:6px}
+  @media print{.guide details{box-shadow:none;border:none;break-inside:avoid}}
   .spinner{width:32px;height:32px;border:3px solid var(--gold-soft);border-top-color:var(--gold);border-radius:50%;margin:24px auto 0;animation:spin .8s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
 
@@ -368,13 +379,20 @@
     <h1>Temple &amp; Family History</h1>
     <div class="sub">Ward Temple &amp; Family History Committee</div>
     <div class="sacred">Held in confidence — committee members only</div>
-    <div id="gateLoading"><div class="spinner"></div></div>
+    <div id="gateLoading"><div class="spinner"></div><div class="gatemsg" id="gateSlow"></div></div>
+    <script>setTimeout(function(){ var l=document.getElementById("gateLoading"); if(l.style.display!=="none"){ document.getElementById("gateSlow").textContent="This is taking longer than usual. Check your connection and reload the page. If it still doesn't open, try a different browser or Wi-Fi."; } },12000);</script>
     <div id="gateLogin" style="display:none">
       <input id="email" class="gate-in" type="email" placeholder="Email" autocomplete="username">
-      <input id="password" class="gate-in" type="password" placeholder="Password" autocomplete="current-password">
+      <div class="pwrow"><input id="password" class="gate-in" type="password" placeholder="Password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" class="pwshow" id="pwShow" aria-controls="password" aria-label="Show password">Show</button></div>
       <button class="gatebtn" id="signinBtn">Sign In</button>
       <div class="gatemsg" id="gateMsg"></div>
       <button class="forgot" id="forgotBtn">Forgot password?</button>
+      <details class="gatehelp"><summary>Trouble signing in?</summary><ul>
+        <li>Use the exact email the committee leader set up for you.</li>
+        <li>Tap <b>Show</b> to check the password. Capital letters matter, and a space at the end will stop it working.</li>
+        <li>New here, or not sure of the password? Type your email above and tap <b>Forgot password?</b> You'll get an email with a link to choose a new one.</li>
+        <li>No email after a few minutes? Look in spam or junk for a message from <b>noreply@temple-family-history-tracker.firebaseapp.com</b>. If it isn't there, this email may not have an account, so check with the committee leader.</li>
+        <li>You're signed out after 30 minutes without use. Just sign in again.</li></ul></details>
     </div>
   </div>
 </div>
@@ -399,6 +417,7 @@
           <button data-view="history">Milestones</button>
           <button data-view="res">Resources</button>
           <button data-view="settings">Settings</button>
+          <button data-view="guide">User Guide</button>
         </div>
       </nav>
       <button class="lockout" id="signoutBtn">Sign Out</button>
@@ -552,6 +571,29 @@
         <div class="smsg" id="delMsg"></div></div>
       <div class="panel"><h3>Related tools</h3><p>Other ward trackers.</p>
         <a class="btn ghost" href="https://filipefa1998-sudo.github.io/focus5-tracker/" target="_blank" rel="noopener">Focus 5 Tracker ↗</a></div>
+    </section>
+    <section class="view" id="view-guide">
+      <div class="vhead"><div><h2>User Guide</h2><div class="sub">How to do each thing in the tracker. Tap a topic to open it.</div></div>
+        <button class="btn primary no-print" id="printGuideBtn">Print / Save as PDF</button></div>
+      <div class="guide" id="guideBody">
+        <details open><summary>Your weekly routine</summary><div class="gb"><ol><li>Open <b>This Week</b>. Overdue follow-ups are at the top, in red.</li><li>Call, text or visit the family. If a phone number is saved, <b>Call</b> and <b>Text</b> buttons show beside them.</li><li>Tap <b>Log contact</b>. Write what happened, the next step and the next follow-up date, then tap <b>Save contact</b>.</li><li>Look at <b>Needs a helper</b> and decide who can help.</li></ol><p class="no-print"><button class="btn ghost sm" data-go="week">Open This Week</button></p></div></details>
+        <details><summary>Sign in and keep it on your phone</summary><div class="gb"><ul><li>Sign in with the email and password set up for you. Forgot it? Type your email and tap <b>Forgot password?</b></li><li>You're signed out after 30 minutes without use. Save your work before you step away, because typing that isn't saved is lost.</li><li><b>iPhone:</b> open the tracker in Safari, tap Share, then <b>Add to Home Screen</b>. <b>Android:</b> open it in Chrome, tap the menu, then <b>Add to Home screen</b>. Sign in once more from the new icon.</li><li>Changes show up for the whole committee right away. You need an internet connection to save.</li></ul></div></details>
+        <details><summary>See only your families</summary><div class="gb"><ol><li>Open <b>Families</b> and tap <b>My families</b>.</li><li>Choose your name. This device remembers it.</li><li>If your name isn't listed, put it as the helper on a family first.</li></ol><p class="no-print"><button class="btn ghost sm" data-go="people:mine">Open My families</button></p></div></details>
+        <details><summary>Find a family or person</summary><div class="gb"><p>Open <b>Families</b> and type a name in the search box. Tap a row to see everyone in the home. Tap a person to open their record, or tap the rest of the card to open the family.</p><p>The buttons under the search box narrow the list. <b>More filters</b> has the rest, such as YSA, widows and widowers, and people who moved in recently.</p><p class="no-print"><button class="btn ghost sm" data-go="people">Open Families</button></p></div></details>
+        <details><summary>Add a family or person</summary><div class="gb"><ol><li>Tap <b>+ Add</b> on Families, or <b>+ Add Family or Member</b> on This Week.</li><li>Choose <b>A family</b>, <b>A single member</b>, or <b>A member of a family</b>.</li><li>Fill in what you know and save. You can add the rest later.</li></ol><p>If someone lives alone and a family member joins them, open their card and tap <b>+ Member</b>. Their card becomes a family card.</p><p class="no-print"><button class="btn ghost sm" data-go="people">Open Families</button></p></div></details>
+        <details><summary>Assign a helper and a next step</summary><div class="gb"><ol><li>Open the family card. For someone who lives alone, open their own record.</li><li>Under <b>Helping them</b>, fill in the helper, the next step and the follow-up date.</li><li>Tap <b>Save</b>. The follow-up appears on This Week when it's due within seven days.</li></ol></div></details>
+        <details><summary>Move people between families</summary><div class="gb"><ul><li><b>A few people:</b> open the family card, tick them, choose where they go, and tap <b>Move ticked</b>.</li><li><b>Many people:</b> on Families, tap <b>Assign people to a family</b>, tick everyone, pick the family, and tap <b>Apply to selected</b>.</li></ul></div></details>
+        <details><summary>Track someone's temple progress</summary><div class="gb"><ol><li>Open the person and find <b>Temple</b>.</li><li>Choose the path that fits: first time, returning, endowed, or not a focus right now.</li><li>Fill in dates as they happen, such as interviews and the endowment date. Their step moves forward by itself.</li></ol><p>The <b>Temple</b> page shows everyone by step, families preparing to be sealed, and who goes to the temple together. For a sealing, open the family card and set <b>Sealing</b>.</p><p class="no-print"><button class="btn ghost sm" data-go="temple">Open Temple</button></p></div></details>
+        <details><summary>Temple preparation lessons</summary><div class="gb"><p>On the <b>Temple</b> page, tap a box to mark a lesson done. All seven records <b>Completed Temple Prep Course</b> under Milestones.</p><p>Lessons finished in the class app, Endowed from on High, tick themselves when the name matches one member. If a name doesn't match, it shows under <b>From the class app</b>. Choose who it is and tap <b>Link</b>.</p><p>To send someone the class app, tap <b>Share</b> beside it.</p><p class="no-print"><button class="btn ghost sm" data-go="temple">Open Temple</button></p></div></details>
+        <details><summary>Track family history</summary><div class="gb"><p>Open the person and find <b>Family history</b>. In the 4-generation chart, tap an ancestor once when they're in FamilySearch and twice when their temple ordinances are done. A third tap clears it.</p><p>You can also record a FamilySearch account, names ready, names taken to the temple, and indexing. The <b>Family History</b> page lists who isn't on FamilySearch yet and whose chart needs the most help.</p><p class="no-print"><button class="btn ghost sm" data-go="fh">Open Family History</button></p></div></details>
+        <details><summary>Share lessons and resources</summary><div class="gb"><p>Under <b>More</b>, <b>Resources</b> has official Church links. Tap <b>Share</b>, pick the family, and tap <b>Copy &amp; record</b>. Then paste the link into a text. The family's card remembers what you shared.</p><p class="no-print"><button class="btn ghost sm" data-go="res">Open Resources</button></p></div></details>
+        <details><summary>Lists for each organization</summary><div class="gb"><p><b>Organizations</b> shows who each organization can help: endowment, returning, sealing, family history and youth recommends. Tap <b>Copy list to send</b> and paste it in a message to that leader, or print the page.</p><p class="no-print"><button class="btn ghost sm" data-go="orgs">Open Organizations</button></p></div></details>
+        <details><summary>Reports and milestones</summary><div class="gb"><ul><li><b>Council Report</b> is ready to print for ward council. It never shows when a recommend expires.</li><li><b>KPIs</b> shows every number the committee tracks. Tap most numbers to see the names.</li><li><b>Milestones</b> keeps a dated history. Endowments, sealings, finished courses and completed charts record themselves. Add anything else under <b>Log a milestone</b>.</li></ul><p class="no-print"><button class="btn ghost sm" data-go="report">Open Council Report</button></p></div></details>
+        <details><summary>Update from the ward directory</summary><div class="gb"><ol><li>Export the member list as CSV or Excel.</li><li>In <b>Settings</b>, tap <b>Choose directory file</b>.</li><li>Check the preview. Look closely at <b>Not in this file</b>, because ticked people are marked as moved out.</li><li>Tap <b>Apply to the tracker</b>.</li></ol><p>Helpers, next steps, temple progress and charts are not changed. Anyone marked moved out by mistake can be restored in Settings.</p><p class="no-print"><button class="btn ghost sm" data-go="settings">Open Settings</button></p></div></details>
+        <details><summary>Backups and the new year</summary><div class="gb"><ul><li>In <b>Settings</b>, tap <b>Download backup</b> before a big import or before deleting anything. Keep the file private, because it holds everyone's records.</li><li>In January, This Week tells you who moves up an age group. Tap <b>Review</b>, untick anyone who isn't ready, and apply.</li><li>Deleting can't be undone. Restoring a backup brings back what was in it.</li></ul><p class="no-print"><button class="btn ghost sm" data-go="settings">Open Settings</button></p></div></details>
+        <details id="guideRec" style="display:none"><summary>Recommend expiration (private)</summary><div class="gb"><p>You're one of the few people who can see this. The rest of the committee can't see dates or the word Expired.</p><ul><li>Set the date on the person, in <b>Recommend expires (private)</b>.</li><li>On Families, open <b>More filters</b> and tap <b>Recommend expiring or expired</b> to see who needs a reminder.</li><li>If Settings shows a <b>Move … people now</b> button, press it. Until you do, older dates are still on the shared records.</li><li>The KPIs page and your backups include expiration, so don't print or share yours with the rest of the committee.</li></ul><p class="no-print"><button class="btn ghost sm" data-go="settings">Open Settings</button></p></div></details>
+        <details><summary>If something looks wrong</summary><div class="gb"><ul><li><b>"Records could not load"</b> with "permission-denied" means the account isn't on the committee list. Tell the committee leader.</li><li><b>Numbers look old or a save seems stuck:</b> check your connection and reload the page.</li><li><b>Someone is missing:</b> look under <b>Moved out</b> in Settings.</li><li><b>A family appears twice:</b> in Settings, tap <b>Check family cards</b>.</li></ul></div></details>
+      </div>
     </section>
   </main>
 </div>
@@ -1006,24 +1048,26 @@ onAuthStateChanged(auth, function(user){
 });
 function authError(code){
   const m={"auth/invalid-email":"That email address isn't valid.","auth/invalid-credential":"Email or password is incorrect.","auth/wrong-password":"Email or password is incorrect.",
-    "auth/user-not-found":"No account found for that email.","auth/too-many-requests":"Too many attempts. Please wait a moment and try again.","auth/network-request-failed":"Network error. Check your connection."};
+    "auth/user-not-found":"No account found for that email.","auth/user-disabled":"This account has been turned off. Check with the committee leader.","auth/too-many-requests":"Too many attempts. Please wait a moment and try again.","auth/network-request-failed":"Network error. Check your connection."};
   return m[code]||"Sign-in failed. Please try again.";
 }
 function doSignin(){
   const em=$("email").value.trim(), pw=$("password").value;
   if(!em||!pw){ gateMsg.className="gatemsg"; gateMsg.textContent="Enter your email and password."; return; }
   $("signinBtn").disabled=true; gateMsg.textContent=""; justSignedIn=true;
-  signInWithEmailAndPassword(auth,em,pw).then(function(){ $("password").value=""; })
+  signInWithEmailAndPassword(auth,em,pw).then(function(){ $("password").value=""; showPw(false); })
     .catch(function(err){ justSignedIn=false; gateMsg.className="gatemsg"; gateMsg.textContent=authError(err.code); })
     .finally(function(){ $("signinBtn").disabled=false; });
 }
 $("signinBtn").addEventListener("click", doSignin);
+function showPw(on){ $("password").type=on?"text":"password"; $("pwShow").textContent=on?"Hide":"Show"; $("pwShow").setAttribute("aria-label",on?"Hide password":"Show password"); }
+$("pwShow").addEventListener("click", function(){ showPw($("password").type==="password"); $("password").focus(); });
 $("password").addEventListener("keydown", function(e){ if(e.key==="Enter") doSignin(); });
 $("email").addEventListener("keydown", function(e){ if(e.key==="Enter") $("password").focus(); });
 $("forgotBtn").addEventListener("click", function(){
   const em=$("email").value.trim();
   if(!em){ gateMsg.className="gatemsg"; gateMsg.textContent="Enter your email above first, then tap Forgot password."; return; }
-  sendPasswordResetEmail(auth,em).then(function(){ gateMsg.className="gatemsg good"; gateMsg.textContent="Reset email sent — check your inbox (and spam)."; })
+  sendPasswordResetEmail(auth,em).then(function(){ gateMsg.className="gatemsg good"; gateMsg.textContent="If "+em+" has an account, an email with a link is on its way. Check spam too."; })
     .catch(function(err){ gateMsg.className="gatemsg"; gateMsg.textContent=authError(err.code); });
 });
 $("signoutBtn").addEventListener("click", function(){ clearLast(); signOut(auth); });
@@ -1900,6 +1944,9 @@ function buildReport(){
   $("reportBody").innerHTML=h;
 }
 $("printBtn").addEventListener("click", function(){ window.print(); });
+/* User guide: every topic opens for printing, then goes back to how it was. */
+$("printGuideBtn").addEventListener("click", function(){ const t=Array.from(document.querySelectorAll("#guideBody details")), was=t.map(function(d){ return d.open; });
+  t.forEach(function(d){ d.open=true; }); window.print(); t.forEach(function(d,i){ d.open=was[i]; }); });
 
 /* =====================================================================
    PERSON EDITOR
@@ -2212,7 +2259,8 @@ function saveFamily(){
   const orig=editing.orig, id=editing.id||newId("h");
   const patch={id:id,recordType:"Household",updated:todayStr(),v2:true};
   Object.keys(rec).forEach(function(k){ if(!editing.id || !same(rec[k],orig[k]===undefined?"":orig[k])) patch[k]=rec[k]; });
-  const renamed=rec.name!==editing.origName;
+  const renamed=rec.name!==editing.origName, taken=units().byKey[lower(rec.name)];
+  if(renamed && taken && taken.key!==editing.unitKey){ toast(taken.name+" already exists. To combine them, tick the members and move them there."); return; }
   $("saveBtn").disabled=true;
   const b=writeBatch(db); b.set(doc(db,COL,id),patch,{merge:true});
   if(renamed && u) u.members.forEach(function(p){ b.set(doc(db,COL,p.id),{household:rec.name,updated:todayStr()},{merge:true}); });
@@ -2300,7 +2348,7 @@ function openDeleteFamily(key){
   $("dfCancel").onclick=closeSmall;
   function run(withMembers){
     const b=writeBatch(db), today=todayStr();
-    u.members.forEach(function(p){ if(withMembers) b.delete(doc(db,COL,p.id)); else b.set(doc(db,COL,p.id),{household:"",updated:today},{merge:true}); });
+    u.members.forEach(function(p){ if(withMembers){ b.delete(doc(db,COL,p.id)); if(recDates[p.id]) b.delete(doc(db,REC_COL,p.id)); } else b.set(doc(db,COL,p.id),{household:"",updated:today},{merge:true}); });
     if(u.rec) b.delete(doc(db,COL,u.rec.id));
     b.commit().then(function(){ closeSmall(); closeModal(); toast(withMembers?u.name+" and its members deleted":u.name+" deleted — members kept as singles"); })
       .catch(function(e){ alert("Delete failed: "+(e.code||e.message)); });
@@ -2541,7 +2589,7 @@ async function saveRecDates(ids,src){
 /* Dates saved before they became private still sit on the member records. This moves them out. */
 function renderRecPanel(){
   const n=Object.keys(recLegacy).length;
-  $("recPanel").style.display=recViewer?"block":"none";
+  $("recPanel").style.display=recViewer?"block":"none"; $("guideRec").style.display=recViewer?"":"none";
   $("recMove").style.display=n?"":"none"; $("recMove").textContent="Move "+pl(n,"person")+" now";
   $("recNote").textContent=n?pl(n,"person")+(n===1?" still has":" still have")+" a date or an “Expired” status on the shared record, where the rest of the committee could get to it. Move them to finish making this private.":"All recommend expiration information is private.";
 }
